@@ -96,7 +96,8 @@ const API = {
     if (live && (live.ourScore == null || live.oppScore == null)) { live.ourScore ??= 0; live.oppScore ??= 0; }
     const reg = games.filter(g => g.stype !== 1 || games.every(x => x.stype === 1)); // ignore preseason if real games exist
     const next = reg.find(g => g.state === 'pre' && g.ts > now - 3 * 3600e3) || null;
-    const last = [...reg].reverse().find(g => g.state === 'post') || null;
+    let last = [...reg].reverse().find(g => g.state === 'post') || null;
+    if (sb && sb.state === 'post' && (!last || last.id !== sb.id) && (!last || sb.ts >= last.ts)) { const old = games.find(g => g.id === sb.id) || {}; last = { ...old, ...sb, stype: old.stype ?? sb.stype }; }
     return { live, next, last, games };
   },
 

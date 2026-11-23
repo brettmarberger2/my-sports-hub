@@ -992,3 +992,12 @@ table.linescore th, table.linescore td { padding: 8px 10px; } table.linescore .t
 .resrow .rr { font-family: var(--display); font-size: 1.05rem; } .resrow .rr.w { color: var(--good, #1a7f4b); } .resrow .rr.l { color: var(--bad); }
 .resrow .rl { display: flex; gap: 8px; align-items: center; } .resrow .rl .tvlink { padding: 2px 8px; font-size: .72rem; }
 @media (max-width: 620px) { .resrow { grid-template-columns: 46px 1fr auto; } .resrow .rl { grid-column: 2 / -1; justify-content: flex-start; margin-top: -2px; } .resrow .rl .dim { display: none; } }
+
+/* v24 final */
+.nowline.final { border-color: var(--ink); border-width: 2px; }
+.nowline.final .nl-tag, .ht-tag.fin { background: var(--ink); color: #fff; }
+.nowline .w { color: var(--good); } .nowline .l { color: var(--bad); } .headnow .hn-score.w { color: #9df0b0; } .headnow .hn-score.l { color: #ffb4ad; }
+.hero-tile.is-final { box-shadow: 0 0 0 2px rgba(255,255,255,.55) inset; }
+.headnow.final { background: var(--ink); color: #fff; }
+.headnow.final .nl-tag { background: #fff; color: var(--ink); }
+.headnow.final .hn-score { font-size: 1.3rem; }

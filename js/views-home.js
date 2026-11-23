@@ -55,7 +55,7 @@ async function viewHome({ mount, alive }) {
         </div>
         <form class="yearjump" id="yjForm" style="margin-top:14px" autocomplete="off"><input type="number" id="yjIn" inputmode="numeric" min="${yr.min}" max="${new Date().getFullYear()}" placeholder="Jump to any year" aria-label="Jump to a year"><button type="submit">Jump →</button></form>
       </div>
-      <div><div class="tiles-cap">Ordered by who's playing now, then who plays next</div>
+      <div><div class="tiles-cap">Ordered by who's playing now, who just finished, then who plays next</div>
       <div class="hero-tiles now-tiles" id="heroTiles">${LIVE_KEYS.map(k => `<div class="hero-tile" id="ht-${k}" style="--c1:${TEAMS[k].primary}"><a class="ht-top" href="#/team/${k}"><img src="${teamLogoOn(TEAMS[k])}" alt=""><div><div class="nm">${TEAMS[k].nick}<span class="ht-tag" id="htt-${k}" hidden></span></div><div class="sub" id="hs-${k}">${TEAMS[k].sportName}</div></div><div class="rc">—<small>Record</small></div></a><div class="ht-games" id="hg-${k}"><span class="ht-g dim">Loading games…</span></div></div>`).join('')}</div></div>
     </div></section>
     <div id="upNext"></div>
@@ -129,7 +129,7 @@ async function viewHome({ mount, alive }) {
     }));
     if (!alive()) return;
     // Whoever is playing right now leads the page, then whoever plays soonest; teams in the offseason go last.
-    const rank = s => (s.gs?.live ? 0 : s.gs?.next && !s.pic?.offseason ? 1 : 2);
+    const rank = s => (s.gs?.live ? 0 : justFinished(s.gs?.last) ? 1 : s.gs?.next && !s.pic?.offseason ? 2 : 3);
     stats.sort((a, b) => rank(a) - rank(b) || (a.gs?.next?.ts ?? Infinity) - (b.gs?.next?.ts ?? Infinity));
     const tiles = $('#heroTiles'), anyLive = stats.some(s => s.gs?.live);
     stats.forEach(({ info: inf, pic, k, t, gs }, i) => {
@@ -140,11 +140,13 @@ async function viewHome({ mount, alive }) {
       el.classList.toggle('off', !!pic?.offseason);
       el.classList.toggle('is-live', !!gs?.live);
       // One loud tag per tile: LIVE NOW while they play, NEXT UP on the first team waiting (only when nobody is live), OFFSEASON when done.
-      const tagTxt = gs?.live ? 'Live now' : pic?.offseason ? 'Offseason' : (!anyLive && i === 0 && gs?.next) ? 'Next up' : '';
-      const tag = $(`#htt-${k}`); tag.hidden = !tagTxt; tag.textContent = tagTxt; tag.className = 'ht-tag' + (gs?.live ? ' live' : pic?.offseason ? ' off' : '');
+      const fin = !gs?.live && justFinished(gs?.last);
+      const tagTxt = gs?.live ? 'Live now' : fin ? 'Final' : pic?.offseason ? 'Offseason' : (!anyLive && i === 0 && gs?.next) ? 'Next up' : '';
+      const tag = $(`#htt-${k}`); tag.hidden = !tagTxt; tag.textContent = tagTxt; tag.className = 'ht-tag' + (gs?.live ? ' live' : fin ? ' fin' : pic?.offseason ? ' off' : '');
+      el.classList.toggle('is-final', fin);
       const chip = (lab, g) => (g ? `<a class="ht-g${g.state === 'in' ? ' live' : ''}" href="javascript:void(0)" data-game="${gameRef(t, g)}"><span class="l">${lab}</span>${g.state === 'in' ? `<b>${g.ourScore ?? 0}–${g.oppScore ?? 0}</b> ${g.home ? 'vs' : '@'} ${esc(g.opp.abbr || g.opp.short)} <span class="lv">${esc(g.detail)}</span>` : g.state === 'post' ? `<b class="${g.result === 'W' ? 'w' : 'l'}">${g.result} ${g.ourScore}–${g.oppScore}</b> ${g.home ? 'vs' : '@'} ${esc(g.opp.abbr || g.opp.short)}` : `${g.home ? 'vs' : '@'} ${esc(g.opp.abbr || g.opp.short)} · ${esc(whenShort(g.date, g.tbd))}`}</a>` : '');
       // In the offseason the tile talks about the moves, not a box score from weeks ago.
-      $(`#hg-${k}`).innerHTML = pic?.offseason ? offTileChip(k) : (gs?.live ? chip('LIVE', gs.live) : chip('LAST', gs?.last)) + chip('NEXT', gs?.next) || '<span class="ht-g dim">No games scheduled</span>';
+      $(`#hg-${k}`).innerHTML = pic?.offseason ? offTileChip(k) : (gs?.live ? chip('LIVE', gs.live) : chip(fin ? 'FINAL' : 'LAST', gs?.last)) + chip('NEXT', gs?.next) || '<span class="ht-g dim">No games scheduled</span>';
     });
     homeNowLine(stats);
     homeUpNext(stats);
@@ -227,13 +229,15 @@ function countdown(iso) {
 function homeNowLine(stats) {
   const el = $('#nowLine'); if (!el) return;
   const live = stats.filter(s => s.gs?.live);
+  const fin = stats.filter(s => justFinished(s.gs?.last)).sort((a, b) => b.gs.last.ts - a.gs.last.ts)[0];
   const nxt = stats.find(s => s.gs?.next && !s.pic?.offseason);
-  const s = live[0] || nxt;
+  const s = live[0] || fin || nxt;
   if (!s) { el.hidden = true; return; }
-  const g = live[0] ? s.gs.live : s.gs.next, t = s.t;
-  el.hidden = false; el.classList.toggle('live', !!live[0]); el.dataset.game = gameRef(t, g);
+  const g = live[0] ? s.gs.live : fin ? s.gs.last : s.gs.next, t = s.t;
+  el.hidden = false; el.classList.toggle('live', !!live[0]); el.classList.toggle('final', !live[0] && !!fin); el.dataset.game = gameRef(t, g);
   el.innerHTML = live[0]
     ? `<span class="nl-tag">● Live now</span><img src="${teamLogo(t)}" alt=""><b>${esc(t.nick)} ${g.ourScore ?? 0}–${g.oppScore ?? 0} ${g.home ? 'vs' : 'at'} ${esc(g.opp.short || g.opp.name)}</b><span class="nl-when">${esc(g.detail)}${live.length > 1 ? ` · +${live.length - 1} more live` : ''}</span>${watchLink(g.tv)}<span class="nl-go">Live game ›</span>`
+    : fin ? `<span class="nl-tag">Final</span><img src="${teamLogo(t)}" alt=""><b>${esc(t.nick)} <span class="${g.result === 'W' ? 'w' : 'l'}">${esc(g.result)} ${g.ourScore}–${g.oppScore}</b></span> ${g.home ? 'vs' : 'at'} ${rkTag(g.oppRank)}${esc(g.opp.short || g.opp.name)}</b><span class="nl-when">${esc(ago(g.date))}${nxt ? ` · next: ${esc(nxt.t.nick)} ${esc(whenShort(nxt.gs.next.date, nxt.gs.next.tbd))}` : ''}</span>${ytLink(g.home ? g.opp.name : t.name, g.home ? t.name : g.opp.name, g.date, 'Highlights')}<span class="nl-go">Box score ›</span>`
     : `<span class="nl-tag">Next up</span><img src="${teamLogo(t)}" alt=""><b>${esc(t.nick)} ${g.home ? 'vs' : 'at'} ${rkTag(g.oppRank)}${esc(g.opp.short || g.opp.name)}</b><span class="nl-when">${esc(whenTxt(g.date, g.tbd))}</span>${watchLink(g.tv)}<span class="nl-go">Preview ›</span>`;
 }
 

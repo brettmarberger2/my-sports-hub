@@ -144,3 +144,7 @@ function resultsListHtml(t, played, { limit = 12 } = {}) {
     </div>`).join('');
   return `<h4 style="margin-top:16px">Results <span class="dim">${played.filter(g => g.result === 'W').length}-${played.filter(g => g.result === 'L').length}</span></h4><div class="reslist">${rows}</div>${played.length > limit ? `<a class="small" href="#/team/${t.key}/schedule">All ${played.length} results ›</a>` : ''}`;
 }
+
+/** True when a game ended recently enough that the score is still the headline (18h). */
+const FINAL_FRESH_MS = 18 * 3600e3;
+function justFinished(g) { return !!g && g.state === 'post' && Date.now() - (g.ts || new Date(g.date).getTime()) < FINAL_FRESH_MS; }
