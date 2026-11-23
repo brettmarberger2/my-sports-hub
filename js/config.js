@@ -47,6 +47,14 @@ Object.assign(TEAMS, {
 });
 /** Pro franchises with a full history dataset (history, year explorer, stadiums, shop pages). */
 const TEAM_KEYS = ['eagles', 'phillies', 'sixers'];
+/** Teams in the Year Explorer: the three franchises with a baked history, plus the IU programs (built live from ESPN's archive). */
+const YEAR_KEYS = ['eagles', 'phillies', 'sixers', 'iufb', 'iubb'];
+/** IU head coaches by the season's start year (first year listed; runs until the next entry). */
+const IU_COACHES = {
+  iufb: [[1997, 'Cam Cameron'], [2002, 'Gerry DiNardo'], [2005, 'Terry Hoeppner'], [2007, 'Bill Lynch'], [2011, 'Kevin Wilson'], [2017, 'Tom Allen'], [2024, 'Curt Cignetti']],
+  iubb: [[1971, 'Bob Knight'], [2000, 'Mike Davis'], [2006, 'Kelvin Sampson'], [2008, 'Tom Crean'], [2017, 'Archie Miller'], [2021, 'Mike Woodson'], [2025, 'Darian DeVries']],
+};
+const iuCoach = (k, year) => { const m = (IU_COACHES[k] || []).filter(([y]) => y <= year).pop(); return m ? m[1] : ''; };
 /** Every team with live pages, in the order they are featured: current-season teams first, Phillies (offseason) last. */
 const LIVE_KEYS = ['eagles', 'sixers', 'iufb', 'iubb', 'phillies'];
 const FOCUS_KEYS = ['eagles', 'sixers', 'iufb', 'iubb'];

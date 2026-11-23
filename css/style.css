@@ -1001,3 +1001,12 @@ table.linescore th, table.linescore td { padding: 8px 10px; } table.linescore .t
 .headnow.final { background: var(--ink); color: #fff; }
 .headnow.final .nl-tag { background: #fff; color: var(--ink); }
 .headnow.final .hn-score { font-size: 1.3rem; }
+
+/* v24 yjump */
+.yjump { position: sticky; top: 59px; z-index: 45; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 8px 0; margin: 0 0 16px; background: color-mix(in srgb, var(--bg) 96%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+.yjump::-webkit-scrollbar { display: none; }
+.yjump a { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; padding: 6px 12px 6px 8px; border-radius: 99px; border: 1px solid var(--line); background: var(--card); color: var(--text); font-weight: 700; font-size: .84rem; border-left: 4px solid var(--c1, var(--line)); }
+.yjump a:hover { text-decoration: none; border-color: var(--c1, var(--dim)); }
+.yjump a img { width: 20px; height: 20px; object-fit: contain; }
+.yjump a.top { margin-left: auto; border-left-width: 1px; color: var(--muted); }
+@media (max-width: 960px) { .yjump { top: 0; margin: 0 -14px 14px; padding: 8px 14px; } .yjump a { font-size: .8rem; padding: 6px 10px 6px 7px; } }

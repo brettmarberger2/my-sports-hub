@@ -20,7 +20,7 @@ async function historyExplorer({ mount, alive, q, teams, fixedTeam }) {
 
   mount.innerHTML = `
     <div class="row between" style="margin-bottom:16px;gap:14px">
-      ${fixedTeam ? '<div></div>' : `<div class="chips" id="hTeams">${TEAM_KEYS.map(k => `<button class="chip ${st.teams.has(k) ? 'on' : ''}" data-k="${k}"><i class="dot" style="background:${TEAM_HEX[k]}"></i>${TEAMS[k].nick}</button>`).join('')}</div>`}
+      ${fixedTeam ? '<div></div>' : `<div class="chips" id="hTeams">${TEAM_KEYS.map(k => `<button class="chip ${st.teams.has(k) ? 'on' : ''}" data-k="${k}"><i class="dot" style="background:${TEAM_HEX[k] || TEAMS[k].primary}"></i>${TEAMS[k].nick}</button>`).join('')}</div>`}
       <div class="seg" id="hView"><button data-v="timeline" class="${st.view === 'timeline' ? 'on' : ''}">◔ Timeline</button><button data-v="table" class="${st.view === 'table' ? 'on' : ''}">☰ Table</button></div>
     </div>
     <div id="hTimeline"></div>
@@ -117,28 +117,77 @@ function yearTeamSection(k, s, year) {
     </div></section>`;
 }
 
+/** IU section for the Year Explorer: no franchise dataset, so the season is rebuilt from ESPN's archived schedule. */
+function yearCollegeSection(k, year) {
+  const t = TEAMS[k];
+  return `<section class="ysec" id="ys-${k}" style="--c1:${t.primary}">
+    <div class="yhd"><img src="${teamLogoOn(t)}" alt=""><div><h3>${esc(seasonLabel(t, year))} ${esc(t.nick)}</h3><div class="small" style="opacity:.9" id="ysub-${k}">${esc(t.conf)}</div></div>
+      <div class="rc" id="yrc-${k}">…<small>${iuCoach(k, year) ? 'Coach: ' + esc(iuCoach(k, year)) : 'Record'}</small></div></div>
+    <div class="ybd">
+      <div class="ycol">
+        <h4>Season</h4><div id="ystory-${k}" class="story">${spinner('Reading the game log…')}</div>
+        <h4>Big moments from the game log</h4><div id="hl-${k}" class="muted small">Loading…</div>
+        <h4>Results</h4><div id="yres-${k}"></div>
+        <a class="btn small" style="margin-top:14px" href="#/team/${k}/schedule?y=${year}">Full schedule &amp; box scores →</a>
+      </div>
+      <div class="ycol">
+        <h4>Stars of the season</h4><div id="stars-${k}">${spinner('Loading players…')}</div>
+        <h4>Player stats</h4><div id="ps-${k}"></div>
+      </div>
+    </div></section>`;
+}
+async function fillCollegeYear(k, year, alive) {
+  const t = TEAMS[k];
+  const r = await safe(API.schedule(t, year), null);
+  if (!alive()) return;
+  const games = r?.games || [], played = games.filter(g => g.state === 'post' && g.ourScore != null);
+  if (!played.length) {
+    $(`#yrc-${k}`).innerHTML = `—<small>${iuCoach(k, year) ? 'Coach: ' + esc(iuCoach(k, year)) : 'Record'}</small>`;
+    $(`#ystory-${k}`).innerHTML = `<p class="muted">${year < t.since ? `The program didn't exist yet (founded ${t.since}).` : `ESPN's archive has no game-by-game data for the ${esc(seasonLabel(t, year))} ${esc(t.nick)} season.`}</p>`;
+    $(`#hl-${k}`).innerHTML = ''; $(`#stars-${k}`).innerHTML = '<div class="muted small">No season leaders on file.</div>'; $(`#ps-${k}`).innerHTML = '';
+    return;
+  }
+  const reg = played.filter(g => g.stype !== 3), post = played.filter(g => g.stype === 3);
+  const w = played.filter(g => g.result === 'W').length, l = played.filter(g => g.result === 'L').length;
+  const rw = reg.filter(g => g.result === 'W').length, rl = reg.filter(g => g.result === 'L').length;
+  const postTxt = post.map(g => `${g.result === 'W' ? 'Won' : 'Lost'} ${esc(g.label && !/regular|^bowls?$/i.test(g.label) ? g.label : t.sport === 'football' ? 'bowl game' : 'postseason game')} ${g.ourScore}–${g.oppScore} ${g.home ? 'vs' : g.neutral ? 'vs' : 'at'} ${esc(g.opp.name)}`);
+  const ranked = played.filter(g => g.oppRank), rankedW = ranked.filter(g => g.result === 'W');
+  $(`#yrc-${k}`).innerHTML = `${w}-${l}<small>${iuCoach(k, year) ? 'Coach: ' + esc(iuCoach(k, year)) : 'Record'}</small>`;
+  $(`#ysub-${k}`).textContent = `${t.conf} · ${rw}-${rl} regular season${post.length ? ` · ${post.length} postseason ${post.length === 1 ? 'game' : 'games'}` : ''}`;
+  $(`#ystory-${k}`).innerHTML = `<p>The ${esc(seasonLabel(t, year))} ${esc(t.nick)} went <b>${w}-${l}</b>${iuCoach(k, year) ? ` under ${esc(iuCoach(k, year))}` : ''}${ranked.length ? `, going ${rankedW.length}-${ranked.length - rankedW.length} against ranked opponents` : ''}.${post.length ? '' : t.sport === 'football' ? ' They did not play in a bowl game.' : ' No postseason games are on file.'}</p>${postTxt.map(p => `<div class="pathrow">${p}</div>`).join('')}`;
+  const hl = seasonHighlights(t, games);
+  $(`#hl-${k}`).innerHTML = hl.length ? `<ul class="hl-list">${hl.map(([a, b]) => `<li><b>${esc(a)}</b>${esc(b)}</li>`).join('')}</ul>` : '<span>Not enough games on file.</span>';
+  $(`#yres-${k}`).innerHTML = resultsListHtml(t, played, { limit: 40 });
+  starsHtml(t, year).then(h => alive() && ($(`#stars-${k}`).innerHTML = h));
+  playerStatsPanel(t, year, $(`#ps-${k}`));
+}
+
 async function viewYear({ parts, q, mount, alive }) {
   const yr = H.years(), cur = new Date().getFullYear();
   let year = Math.min(Math.max(+parts[1] || yr.max, yr.min), cur + 1);
-  const sel = new Set(q.teams ? q.teams.split(',').filter(k => TEAMS[k]) : TEAM_KEYS);
-  const cards = TEAM_KEYS.filter(k => sel.has(k)).map(k => ({ k, s: H.find(k, year) })), have = cards.filter(c => c.s);
+  const sel = new Set(q.teams ? q.teams.split(',').filter(k => TEAMS[k]) : YEAR_KEYS);
+  const shown = YEAR_KEYS.filter(k => sel.has(k));
+  const cards = shown.map(k => ({ k, s: TEAMS[k].college ? null : H.find(k, year), college: !!TEAMS[k].college })), have = cards.filter(c => c.s);
+  const colleges = cards.filter(c => c.college && year >= TEAMS[c.k].since);
+  const jumpBar = `<div class="yjump" id="yJump">${shown.map(k => `<a href="javascript:void(0)" data-jump="ys-${k}" style="--c1:${TEAMS[k].primary}"><img src="${teamLogo(TEAMS[k])}" alt="">${esc(TEAMS[k].nick)}</a>`).join('')}<a href="javascript:void(0)" data-jump="yTop" class="top">↑ Top</a></div>`;
   const champs = have.filter(c => c.s.result === 'champion').map(c => TEAMS[c.k].nick);
   const madeAll = TEAM_KEYS.every(k => H.find(k, year) && H.find(k, year).result !== 'none');
   const headline = champs.length ? `${year}: the ${champs.join(' and ')} won it all.` : madeAll ? `${year}: all three Philadelphia teams reached the playoffs.` : have.length ? `${year} in Philadelphia sports` : `No Philadelphia team from this list played in ${year}.`;
   const nearby = TEAM_KEYS.flatMap(k => Object.entries(CUR.notes[k] || {}).filter(([y]) => Math.abs(y - year) <= 4 && +y !== year).map(([y, n]) => ({ k, y: +y, n }))).sort((a, b) => Math.abs(a.y - year) - Math.abs(b.y - year)).slice(0, 8);
-  mount.innerHTML = `
+  mount.innerHTML = `<div id="yTop"></div>
     <div class="card" style="margin-bottom:18px"><div class="year-pick"><div class="yr">${year}</div>
       <button class="btn" id="yPrev">◀ ${year - 1}</button><button class="btn" id="yNext">${year + 1} ▶</button>
       <input type="range" id="yRange" min="${yr.min}" max="${cur}" value="${year}" aria-label="Year"><input type="number" id="yNum" value="${year}" min="${yr.min}" max="${cur + 1}" style="width:96px"></div>
-      <div class="filters" style="margin:16px 0 0;background:none;border:0;padding:0"><div class="chips" id="yTeams">${TEAM_KEYS.map(k => `<button class="chip ${sel.has(k) ? 'on' : ''}" data-k="${k}"><i class="dot" style="background:${TEAM_HEX[k]}"></i>${TEAMS[k].nick}</button>`).join('')}</div>
+      <div class="filters" style="margin:16px 0 0;background:none;border:0;padding:0"><div class="chips" id="yTeams">${YEAR_KEYS.map(k => `<button class="chip ${sel.has(k) ? 'on' : ''}" data-k="${k}"><i class="dot" style="background:${TEAM_HEX[k]}"></i>${TEAMS[k].nick}</button>`).join('')}</div>
       <div class="chips">${[1948, 1960, 1967, 1980, 1983, 1993, 2008, 2017, 2024].map(y => `<a class="chip ${y === year ? 'on' : ''}" href="#/year/${y}">${y}</a>`).join('')}</div></div></div>
     <h2 style="text-transform:none;font-family:var(--font);font-size:1.5rem;font-weight:800;margin-bottom:4px">${esc(headline)}</h2>
-    <p class="muted" style="margin:0 0 14px">${year >= cur ? 'The current season' : `${cur - year} years ago`}${have.length > 1 ? ' · Jump to: ' + have.map(c => `<a href="javascript:void(0)" data-jump="ys-${c.k}">${TEAMS[c.k].nick}</a>`).join(' · ') : ''} · <a href="javascript:void(0)" data-jump="ctx-sec">Where it sits in Philly history ↓</a></p>
-    <div class="grid g3" style="margin-bottom:22px">${TEAM_KEYS.filter(k => sel.has(k)).map(k => leagueChampStrip(TEAMS[k], year)).join('')}</div>
-    <div>${cards.map(({ k, s }) => s ? yearTeamSection(k, s, year) : `<div class="card" style="margin-bottom:18px"><h3>${TEAMS[k].nick}</h3><p class="muted" style="margin:0">${year < TEAMS[k].since ? `The franchise didn't exist yet (founded ${TEAMS[k].since}).` : `No completed season on file for ${year}${year >= cur ? ' — the current season is in progress. <a href="#/team/' + k + '">Open the live team page →</a>' : '.'}`}</p></div>`).join('')}</div>
+    <p class="muted" style="margin:0 0 14px">${year >= cur ? 'The current season' : `${cur - year} years ago`} · <a href="javascript:void(0)" data-jump="ctx-sec">Where it sits in Philly history ↓</a></p>
+    ${jumpBar}
+    <div class="grid g3" style="margin-bottom:22px">${shown.filter(k => !TEAMS[k].college).map(k => leagueChampStrip(TEAMS[k], year)).join('')}</div>
+    <div>${cards.map(({ k, s, college }) => s ? yearTeamSection(k, s, year) : college && year >= TEAMS[k].since ? yearCollegeSection(k, year) : `<div class="card" style="margin-bottom:18px"><h3>${TEAMS[k].nick}</h3><p class="muted" style="margin:0">${year < TEAMS[k].since ? `The franchise didn't exist yet (founded ${TEAMS[k].since}).` : `No completed season on file for ${year}${year >= cur ? ' — the current season is in progress. <a href="#/team/' + k + '">Open the live team page →</a>' : '.'}`}</p></div>`).join('')}</div>
     <div class="section" id="ctx-sec"><h2>Where ${year} sits in history</h2><div class="card">${yearContextHtml(year)}</div></div>
     ${nearby.length ? `<div class="section"><h2>Nearby in Philly history</h2><p class="section-sub">Click a moment to read the story.</p><div class="moment-list">${nearby.map(({ k, y, n }) => `<button class="moment" data-moment data-team="${k}" data-year="${y}" style="border-top:4px solid ${TEAM_HEX[k]}"><div class="y">${y} ${esc(TEAMS[k].nick)}</div><div class="t">${esc(n.t)}</div><div class="s">${esc(n.s)}</div></button>`).join('')}</div></div>` : ''}`;
-  const go = y => { y = Math.min(Math.max(+y || year, yr.min), cur + 1); const tq = sel.size === 3 ? '' : `?teams=${[...sel].join(',')}`; location.hash = `#/year/${y}${tq}`; };
+  const go = y => { y = Math.min(Math.max(+y || year, yr.min), cur + 1); const tq = sel.size === YEAR_KEYS.length ? '' : `?teams=${[...sel].join(',')}`; location.hash = `#/year/${y}${tq}`; };
   $('#yPrev').onclick = () => go(year - 1); $('#yNext').onclick = () => go(year + 1);
   $('#yRange').addEventListener('change', e => go(e.target.value)); $('#yNum').addEventListener('change', e => go(e.target.value));
   $('#yTeams').addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (!b) return; if (sel.has(b.dataset.k) && sel.size === 1) return; sel.has(b.dataset.k) ? sel.delete(b.dataset.k) : sel.add(b.dataset.k); go(year); });
@@ -150,6 +199,7 @@ async function viewYear({ parts, q, mount, alive }) {
     starsHtml(t, s.year).then(h => alive() && ($(`#stars-${k}`).innerHTML = h));
     playerStatsPanel(t, s.year, $(`#ps-${k}`));
   });
+  colleges.forEach(({ k }) => fillCollegeYear(k, year, alive));
 }
 
 /* ---------- Season detail ---------- */
