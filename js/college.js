@@ -126,7 +126,7 @@ function pollCardHtml(poll, t, { limit = 25 } = {}) {
 }
 
 async function tabCollegeOverview(t, { mount, alive }) {
-  mount.innerHTML = `<div class="card brief" id="ovBrief">${spinner('Catching you up…')}</div><div class="split"><div class="stack">
+  mount.innerHTML = `${t.key === 'iufb' ? '<div class="card racecard" id="ovRace" hidden></div>' : ''}<div class="card brief" id="ovBrief">${spinner('Catching you up…')}</div><div class="split"><div class="stack">
       <div class="card" id="ovGames">${spinner()}</div>
       <div class="card" id="ovLast">${spinner('Loading last game…')}</div>
       <div class="card"><h3>${esc(t.conf)} standings</h3><div id="ovStd">${spinner()}</div></div>
@@ -146,6 +146,8 @@ async function tabCollegeOverview(t, { mount, alive }) {
       <a class="btn small" style="margin-top:14px" href="#/team/${t.key}/schedule">Full schedule &amp; results →</a>`;
     fillPreviewLines($('#ovGames'));
   };
+  const drawRace = async () => { const h = await safe(raceHtml(t), ''), e = $('#ovRace'); if (alive() && e) { e.hidden = !h; if (h) e.innerHTML = h; } };
+  if (t.key === 'iufb') { drawRace(); App.every(() => alive() && drawRace(), 45000); }
   drawGames(); App.every(() => alive() && drawGames(), 45000);
   gsP.then(gs => lastGameCard(t, gs, alive));
   stdP.then(s => { if (alive()) $('#ovStd').innerHTML = s ? collegeStandingsTable(s, t, { windowAround: true }) + `<a class="btn small" style="margin-top:12px" href="#/team/${t.key}/picture">Full ${esc(t.conf)} standings →</a>` : errBox('Standings unavailable.'); });
@@ -170,6 +172,7 @@ async function tabCollegeOverview(t, { mount, alive }) {
 async function tabCollegePicture(t, { mount, alive }) {
   const [pic, ranks] = await Promise.all([API.picture(t), safe(collegeRanks(t), [])]); if (!alive()) return;
   mount.innerHTML = `<div class="pic-banner tone-${pic.tone}"><div class="pb-main"><div class="pb-lab">${esc(t.nick)} · ${esc(t.conf)}</div><div class="pb-big">${esc(pic.headline)}</div><div class="pb-sub">${esc(pic.sub)}</div></div></div>
-    <div class="section" style="margin-top:22px"><h2>${esc(t.conf)} standings</h2><p class="section-sub">Ordered by conference record${pic.std.started ? '' : '. Conference play has not started yet, so every team shows 0-0'}.</p>${collegeStandingsTable(pic.std, t)}</div>
+    <div class="card racecard" id="picRace" style="margin-top:18px" hidden></div><div class="section" style="margin-top:22px"><h2>${esc(t.conf)} standings</h2><p class="section-sub">Ordered by conference record${pic.std.started ? '' : '. Conference play has not started yet, so every team shows 0-0'}.</p>${collegeStandingsTable(pic.std, t)}</div>
     <div class="section"><h2>Polls</h2><div class="grid g2">${ranks.length ? ranks.map(r => `<div class="card"><h3>${esc(r.name)}</h3>${pollCardHtml(r, t)}</div>`).join('') : '<div class="card"><div class="muted small">No polls published yet.</div></div>'}</div></div>`;
+  safe(raceHtml(t), '').then(h => { const el = $('#picRace'); if (alive() && el && h) { el.hidden = false; el.innerHTML = h; } });
 }

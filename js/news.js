@@ -1,7 +1,35 @@
 /* Team news: a "Top news" card on the Overview (lead story + next few) and a full News tab.
    Stories that ESPN tags to this team come first; everything else in the team feed goes under "Around the league". */
 
-const NEWS_KIND = a => (/^(preview|recap)$/i.test(a.type || '') ? capFirstWord(a.type) : '');
+/** What each team's coverage should be about at this point of its year. */
+function newsTheme(t, now = new Date()) {
+  const m = now.getMonth() + 1;
+  if (t.key === 'iufb') return m >= 11 || m === 1 ? { title: 'Big Ten and playoff race', league: true, re: /playoff|\bCFP\b|bubble|bracket|committee|anger index|big ten (title|champ|football)|title game|conference championship|clinch|bowl|AP (poll|top)|top 25/i }
+    : m >= 8 ? { title: 'Top news', re: /big ten|\bCFP\b|playoff|top 25|AP poll|rankings/i } : { title: 'Offseason news', off: true, re: /portal|transfer|recruit|commit|spring|coach|schedule/i };
+  if (t.key === 'iubb') return m === 3 || (m === 4 && now.getDate() < 10) ? { title: 'March Madness watch', re: /march madness|ncaa tournament|bracket|selection sunday|big ten/i }
+    : m >= 11 || m <= 2 ? { title: 'Top news', re: /bracketology|AP (poll|top)|top 25|big ten|march madness|tournament/i } : { title: 'Offseason news', off: true, re: /portal|transfer|recruit|commit|coach|schedule|eligib/i };
+  if (t.league === 'mlb') return m >= 11 || m <= 2 ? { title: 'Offseason moves', off: true, re: /free agen|trade|sign|deal|hire|manager|coach|extension|non-tender|lockout|arbitration|rumor|offseason|contract|roster/i } : { title: 'Top news', re: /injur|trade|deadline|wild card|NL East|playoff|rotation/i };
+  if (t.league === 'nfl') return m >= 9 || m === 1 ? { title: 'Top news', re: /injur|concussion|quarterback|\bQB\b|NFC East|playoff|draft order|start(s|ing)?\b/i } : { title: 'Offseason news', off: true, re: /free agen|draft|trade|sign|contract|cap|roster|camp/i };
+  return m >= 10 || m <= 6 ? { title: 'Top news', re: /injur|\bout\b|questionable|MRI|trade|NBA Cup|East(ern)? |playoff|seed/i } : { title: 'Offseason news', off: true, re: /free agen|draft|trade|sign|contract|cap|roster/i };
+}
+const NEWS_NAME = { eagles: /eagles|philadelphia/i, phillies: /phillies|\bphils\b|philadelphia/i, sixers: /sixers|76ers|philadelphia/i, iufb: /indiana|hoosiers|cignetti|\bIU\b/i, iubb: /indiana|hoosiers|devries|\bIU\b/i };
+const NEWS_NOISE = /betting|best bets|\bbet\b|prop|parlay|fantasy|uniform|arrivals|troll|trophies|360-degree|all-time winners|survivor|\bFCS\b|perfect coach|how to watch|matchups through the years/i;
+/** Order a team's stories by how much they matter right now: about us, on this month's theme, fresh, and not filler. */
+function rankNews(t, list, gs, now = Date.now()) {
+  const th = newsTheme(t), name = NEWS_NAME[t.key], seen = new Set(), lastTs = gs?.last?.ts || 0;
+  return list.filter(a => a.title && !seen.has(a.link + a.title) && seen.add(a.link + a.title)).map(a => {
+    const time = new Date(a.date).getTime(), days = Math.max(0, (now - time) / 864e5), noise = NEWS_NOISE.test(a.title) || (t.college && !th.off && /five-star|recruit|NFL draft|mock draft|big board|draft questions|2027 class/i.test(a.title));
+    const named = name.test(a.title), theme = th.re.test(a.title), focused = a.tagged && a.teams <= 3;
+    let s = (a.tagged ? 2 : 0) + (focused ? 3 : 0) + (named ? 4 : name.test(a.desc || '') ? 2 : 0) + (theme ? 4 : th.re.test(a.desc || '') ? 1.5 : 0) - Math.min(14, days * (th.off ? 0.8 : 1.3)) - (noise ? 8 : 0) - (/media/i.test(a.type) ? 1.5 : 0);
+    if (/^preview$/i.test(a.type) && lastTs > time) s -= 10;                                  // that game has been played
+    if (/^recap$/i.test(a.type) && a.tagged) s += lastTs && time > lastTs && now - time < 2 * 864e5 ? 3 : days > 4 ? -5 : 0;
+    if (th.off && /^(recap|preview)$/i.test(a.type)) s -= 8;
+    const topic = /playoff|\bCFP\b|bubble|committee|anger index/i.test(a.title) && t.key === 'iufb' ? 'CFP race' : /big ten (title|champ)|title game|conference champ|clinch/i.test(a.title) && t.college ? 'Big Ten race' : /bracketology/i.test(a.title) ? 'Bracketology'
+      : /injur|concussion|\bMRI\b|hamstring|\billness\b|\bIR\b|\bout (vs|against|for)/i.test(a.title) ? 'Injuries' : th.off && /free agen|trade|sign|deal|hire|extension/i.test(a.title) ? 'Moves' : '';
+    return { ...a, score: s, theme, noise, topic, keep: !noise && (a.tagged || (theme && /big ten|playoff|bCFPb|bubble|committee/i.test(a.title))) && s > -4 };
+  }).sort((a, b) => b.score - a.score);
+}
+const NEWS_KIND = a => a.topic || (/^(preview|recap)$/i.test(a.type || '') ? capFirstWord(a.type) : '');
 const capFirstWord = s => s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
 
 function newsLead(a, t) {
@@ -12,11 +40,11 @@ function newsLead(a, t) {
 function newsRow(a) {
   return `<a class="news" href="${esc(a.link)}" target="_blank" rel="noopener">${a.img ? `<img src="${esc(a.img)}" alt="" loading="lazy">` : ''}<div><div class="t">${esc(a.title)}</div>${a.desc ? `<div class="nd small muted">${esc(a.desc)}</div>` : ''}<div class="small muted">${[NEWS_KIND(a) ? `<b class="nk">${esc(NEWS_KIND(a))}</b>` : '', ago(a.date)].filter(Boolean).join(' · ')}</div></div></a>`;
 }
-/** Team-tagged stories first (newest first), then the rest. */
+/** The stories that matter (already ranked), then everything else by date. */
 function newsSplit(list) {
   const byNew = (a, b) => new Date(b.date) - new Date(a.date);
-  const mine = list.filter(a => a.tagged).sort(byNew), rest = list.filter(a => !a.tagged).sort(byNew);
-  return mine.length ? { top: mine, rest } : { top: [...list].sort(byNew), rest: [] };
+  const mine = list.filter(a => a.keep), rest = list.filter(a => !a.keep).sort(byNew);
+  return mine.length ? { top: mine, rest } : { top: list, rest: [] };
 }
 
 /** Offseason teams: the story is the moves, not the last box score. Newest team-tagged headlines as compact rows. */
@@ -37,18 +65,18 @@ function overviewNews(t, el, list, title = 'Top news') {
 }
 
 async function tabNews(t, { mount, alive }) {
-  const list = await safe(API.news(t, 25), []); if (!alive()) return;
+  const list = await safe(API.news(t, 40), []); if (!alive()) return;
   mount.innerHTML = list.length ? newsTabHtml(t, list) : errBox('No headlines are available right now. Try again in a few minutes.');
 }
 function newsTabHtml(t, list) {
   const { top, rest } = newsSplit(list), lead = top.find(a => a.img) || top[0], next = top.filter(a => a !== lead);
   return `<div class="split"><div class="stack">
-      <div class="card ntop"><h3>Top story</h3>${newsLead(lead, t)}</div>
+      <div class="card ntop"><h3>${esc(newsTheme(t).title)}</h3>${newsLead(lead, t)}</div>
       ${next.length ? `<div class="card"><h3>More ${esc(t.nick)} news</h3>${next.slice(0, 12).map(newsRow).join('')}</div>` : ''}
     </div><div class="stack">
       ${rest.length ? `<div class="card"><h3>Around the ${t.college ? 'NCAA' : LEAGUES[t.league]?.short || 'league'}</h3>${rest.slice(0, 10).map(newsRow).join('')}</div>` : ''}
       <div class="card"><h3>More coverage</h3><div class="col" style="gap:8px"><a class="btn small" href="${esc(t.official)}" target="_blank" rel="noopener">${esc(t.nick)} official site ↗</a><a class="btn small" href="#/team/${t.key}/injuries">Injury report →</a><a class="btn small" href="#/team/${t.key}/schedule">Schedule &amp; results →</a></div></div>
-    </div></div><p class="disc">Headlines from ESPN, newest first, refreshed every few minutes. Stories open on ESPN.</p>`;
+    </div></div><p class="disc">Headlines from ESPN, ordered by what matters most for the team right now, refreshed every few minutes. Stories open on ESPN.</p>`;
 }
 
 /* ---------- Home "Top news" + the all-teams News page ---------- */
@@ -72,10 +100,10 @@ function homeNewsHtml(el, lists) {
 
 async function viewNews({ q, mount, alive }) {
   const pick0 = q.team && TEAMS[q.team] ? q.team : 'all';
-  mount.innerHTML = `<div class="hero slim" style="margin-bottom:18px"><div class="tri"><span></span><span></span><span></span></div><h1>News</h1><p class="lede" style="margin:0">The latest on every team, newest first. Stories open on ESPN.</p></div>
+  mount.innerHTML = `<div class="hero slim" style="margin-bottom:18px"><div class="tri"><span></span><span></span><span></span></div><h1>News</h1><p class="lede" style="margin:0">What matters most for every team right now. Stories open on ESPN.</p></div>
     <div class="seg nw-seg" id="nwSeg"><button data-k="all">All teams</button>${LIVE_KEYS.map(k => `<button data-k="${k}"><img src="${esc(teamLogo(TEAMS[k]))}" alt="" width="18" height="18" style="object-fit:contain">${esc(TEAMS[k].nick)}</button>`).join('')}</div>
     <div id="nwBody">${spinner('Loading headlines…')}</div>`;
-  const lists = await Promise.all(LIVE_KEYS.map(k => timeout(safe(API.news(TEAMS[k], 25), []), 8000, []))); if (!alive()) return;
+  const lists = await Promise.all(LIVE_KEYS.map(k => timeout(safe(API.news(TEAMS[k], 40), []), 8000, []))); if (!alive()) return;
   const draw = k => {
     $$('#nwSeg button').forEach(b => b.classList.toggle('on', b.dataset.k === k));
     history.replaceState(history.state, '', k === 'all' ? '#/news' : `#/news?team=${k}`); NAV.cur = location.hash;

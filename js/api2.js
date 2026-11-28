@@ -11,7 +11,8 @@ Object.assign(API, {
       const prev = await safe(API.schedule(t, startYear - 1), null);
       if (prev) list = [...prev.games.filter(g => g.state === 'post').slice(-(n - list.length)), ...list];
     }
-    const live = (await API.gameStatus(t)).live;   // scoreboard-backed, so the score is real while the game is on
+    const gs = await API.gameStatus(t), live = gs.live;   // scoreboard-backed, so the score is real while the game is on
+    if (gs.last && !list.some(g => g.id === gs.last.id)) list = [...list, gs.last].slice(-n); else if (gs.last) list = list.map(g => (g.id === gs.last.id ? gs.last : g));
     const next = r.games.find(g => g.state === 'pre' && g.stype !== 1 && g.ts > Date.now() - 3 * 3600e3) || null;
     return { live, list, next };
   },

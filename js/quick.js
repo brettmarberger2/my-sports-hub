@@ -12,7 +12,7 @@ async function qvPane(t) {
     const [, , id] = gameRef(t, g).split('|');
     [sum, depth] = await Promise.all([safe(API.gameSummary('espn', lg, id), null), safe(API.depth({ sport: t.sport, league: lg, espnId: t.espnId }), null)]);
   }
-  const ourId = String(t.mlbId || t.espnId);
+  const ourId = String(t.mlbId || t.espnId), fresh = !off && !gs?.live && justFinished(last, 48), race = await timeout(safe(raceHtml(t), ''), 6000, '');
   const us = sum?.teams?.find(x => x.id === ourId), them = sum?.teams?.find(x => x !== us);
   const injAll = injr?.list || ((sum?.injuries || {})[ourId] || []).filter(i => !/^Active$/i.test(i.status)), inj = injAll.slice(0, 5);
   const win = us && sum?.predict?.[us.id];
@@ -32,7 +32,7 @@ async function qvPane(t) {
     : off ? `<div class="qv-game flat offbox"><div class="qv-lab"><span class="qv-tag">Offseason moves</span><a class="small" href="#/team/${t.key}/news" style="margin-left:auto">All ${esc(t.nick)} news ›</a></div>${offNewsRows(t, news, 5)}<div class="dim small" style="margin-top:8px">Spring training opens in February${last ? ` · final game: <a href="javascript:void(0)" data-game="${gameRef(t, last)}">${esc(last.result)} ${last.ourScore}–${last.oppScore} ${last.home ? 'vs' : '@'} ${esc(last.opp.abbr || last.opp.short)}</a>` : ''}</div></div>`
     : `<div class="qv-game flat"><div class="qv-lab"><span class="qv-tag">${esc(state)}</span></div><div class="muted small">Nothing on the schedule right now.</div></div>`;
 
-  const lastHtml = last && !off ? `<a class="qv-last" href="javascript:void(0)" data-game="${gameRef(t, last)}">${resultChip(last)} <span>${last.home ? 'vs' : '@'} ${esc(last.opp.name)}</span><span class="dim small">${esc(fmtDate(last.date, { month: 'short', day: 'numeric' }))} · box score ›</span></a>` : '';
+  const lastHtml = last && !off ? `<a class="qv-last${fresh ? ' fresh' : ''}" href="javascript:void(0)" data-game="${gameRef(t, last)}">${resultChip(last)} <span>${last.home ? 'vs' : '@'} ${esc(last.opp.name)}</span><span class="dim small">${esc(fmtDate(last.date, { month: 'short', day: 'numeric' }))} · box score ›</span></a>` : '';
   const rows = pic ? (pic.college ? qvWindow(pic.scopes[0].rows, ourId) : pic.kind === 'nfl' ? (pic.scopes[0].rows || []) : pic.kind === 'nba' ? qvWindow(pic.scopes[0].rows, ourId) : (pic.scopes[0]?.rows || [])) : [];
   const stand = rows.length ? `<h4 class="qv-h">${pic.college ? esc(t.conf) : pic.kind === 'nba' ? (pic.us.conf === 'East' ? 'Eastern Conference' : 'Western Conference') : esc(shortDiv(pic.us.divName || ''))}</h4><div class="mini qv-mini">${rows.map((r, i) => `<div class="${String(r.id) === ourId ? 'us' : ''}"><span class="s">${pic.kind === 'nba' ? (r.seed ?? i + 1) : (r.divRank ?? i + 1)}</span><img src="${esc(r.logo)}" alt="" onerror="this.style.visibility='hidden'"><b>${esc(r.abbr)}</b><span class="rec">${r.w}-${r.l}${r.t ? '-' + r.t : ''}</span></div>`).join('')}</div>` : '';
   const topNews = news?.length && !off ? newsSplit(news).top.slice(0, 3) : [];   // offseason teams already lead with their moves
@@ -40,15 +40,15 @@ async function qvPane(t) {
   const status = pic ? `<div class="qv-status tone-${pic.tone}"><b>${esc(pic.headline)}</b><span>${esc(pic.sub)}</span></div>` : '';
 
   return `<div class="qv-team" style="--team:${t.primary}"><img src="${esc(teamLogoOn(t))}" alt=""><div><div class="nm">${esc(t.name)}</div><div class="small">${esc(info?.standingSummary || state)}</div></div><div class="rc">${info && (info.w + info.l + info.tie) > 0 ? esc(info.summary) : '—'}<small>Record</small></div></div>
-    ${status}${game}${lastHtml}${stand}${newsHtml}
+    ${status}${fresh ? lastHtml : ''}${game}${fresh ? '' : lastHtml}${race ? `<div class="racecard" style="margin-top:14px">${race}</div>` : ''}${stand}${newsHtml}
     <div class="row" style="margin-top:14px"><a class="btn small" href="#/team/${t.key}">Team page →</a><a class="btn small" href="#/team/${t.key}/schedule">Full schedule →</a>${t.college ? `<a class="btn small" href="#/team/${t.key}/picture">Rankings →</a>` : ''}</div>`;
 }
 
 /** Teams in "what matters now" order: playing right now first, then whoever plays soonest, offseason last. */
 async function teamsByActivity(keys = LIVE_KEYS) {
   const gss = await Promise.all(keys.map(k => timeout(safe(API.gameStatus(TEAMS[k]), null), 6000)));
-  const rank = i => (gss[i]?.live ? 0 : gss[i]?.next ? 1 : 2);
-  return keys.map((k, i) => ({ k, live: !!gss[i]?.live, r: rank(i), ts: gss[i]?.next?.ts ?? Infinity })).sort((a, b) => a.r - b.r || a.ts - b.ts);
+  const rank = i => (gss[i]?.live ? 0 : justFinished(gss[i]?.last) ? 1 : gss[i]?.next ? 2 : 3);
+  return keys.map((k, i) => ({ k, live: !!gss[i]?.live, r: rank(i), ts: justFinished(gss[i]?.last) && !gss[i]?.live ? -gss[i].last.ts : gss[i]?.next?.ts ?? Infinity })).sort((a, b) => a.r - b.r || a.ts - b.ts);
 }
 const qvSegHtml = (order, on) => order.map(({ k, live }) => `<button data-k="${k}" class="${k === on ? 'on' : ''}"><img src="${esc(teamLogo(TEAMS[k]))}" alt="">${esc(QV_SHORT[k])}${live ? '<span class="lvpill">Live</span>' : k === 'phillies' ? ' <span class="dim small">offseason</span>' : ''}</button>`).join('');
 

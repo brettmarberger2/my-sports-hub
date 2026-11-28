@@ -42,7 +42,7 @@ async function viewHome({ mount, alive }) {
       <div>
         <div class="tri"><span></span><span></span><span></span></div>
         <h1>My sports,<br><em>right now.</em></h1>
-        <div class="nowline" id="nowLine" hidden></div>
+        <div class="nowlines" id="nowLine" hidden></div>
         <p class="lede">Game days, odds, lineups, standings and news for the Eagles and 76ers, plus Indiana football and basketball. The Phillies are in the offseason. Every season since ${yr.min} is in the history section.</p>
         <div class="herobtns">
           <a class="btn primary" style="--team:#0b1a30" href="javascript:void(0)" data-qv>⚡ Game day</a>
@@ -130,7 +130,7 @@ async function viewHome({ mount, alive }) {
     if (!alive()) return;
     // Whoever is playing right now leads the page, then whoever plays soonest; teams in the offseason go last.
     const rank = s => (s.gs?.live ? 0 : justFinished(s.gs?.last) ? 1 : s.gs?.next && !s.pic?.offseason ? 2 : 3);
-    stats.sort((a, b) => rank(a) - rank(b) || (a.gs?.next?.ts ?? Infinity) - (b.gs?.next?.ts ?? Infinity));
+    stats.sort((a, b) => rank(a) - rank(b) || (rank(a) === 1 ? b.gs.last.ts - a.gs.last.ts : 0) || (a.gs?.next?.ts ?? Infinity) - (b.gs?.next?.ts ?? Infinity));
     const tiles = $('#heroTiles'), anyLive = stats.some(s => s.gs?.live);
     stats.forEach(({ info: inf, pic, k, t, gs }, i) => {
       const el = $(`#ht-${k}`); if (!el) return;
@@ -161,8 +161,9 @@ async function viewHome({ mount, alive }) {
         <div class="body">
           ${pic ? `<a class="pstrip tone-${pic.tone}" href="#/team/${k}/picture"><span class="pl">${pic.offseason ? 'SEASON RECAP' : pic.college ? 'RANKINGS' : pic.kind === 'nba' && pic.fin ? 'LAST SEASON' : 'PLAYOFF PICTURE'}</span><b>${esc(pic.headline)}</b><span class="ps">${esc(pic.sub)}</span></a>` : ''}
           ${gs?.live ? gameBox(t, gs.live, 'LIVE') : ''}
+          ${!pic?.offseason && !gs?.live && justFinished(gs?.last, 48) ? gameBox(t, gs.last, 'FINAL') : ''}
           ${!gs?.live ? (pic?.offseason ? `<div class="gamebox offbox"><div class="lab"><span>OFFSEASON MOVES</span><a class="small" href="#/news?team=${k}">All ${esc(t.nick)} news ›</a></div><div data-offnews="${k}">${offNewsRows(t, newsByKey[k])}</div><div class="dim small" style="margin-top:8px">Spring training opens in February${gs?.last ? ` · final game: <a href="javascript:void(0)" data-game="${gameRef(t, gs.last)}">${esc(gs.last.result)} ${gs.last.ourScore}–${gs.last.oppScore} ${gs.last.home ? 'vs' : '@'} ${esc(gs.last.opp.abbr || gs.last.opp.short)}</a>` : ''}</div></div>` : gameBox(t, gs?.next, 'NEXT')) : ''}
-          ${pic?.offseason ? '' : gameBox(t, gs?.last, 'LAST')}
+          ${pic?.offseason || (!gs?.live && justFinished(gs?.last, 48)) ? '' : gameBox(t, gs?.last, 'LAST')}
           <div class="row small muted" style="margin-top:auto">${tot ? `<span>🏆 ${tot.titles} titles</span><span>📈 ${tot.w}–${tot.l}${tot.t ? '–' + tot.t : ''} all-time</span>` : `<span>${esc(t.conf)} · Bloomington, IN</span>`}<a href="#/team/${k}" style="margin-left:auto;font-weight:700">Team hub →</a></div>
         </div></div>`;
     }).join('');
@@ -225,20 +226,18 @@ function countdown(iso) {
   if (m < 24 * 60) return `Starts in ${Math.floor(m / 60)}h ${m % 60}m`;
   return `In ${Math.round(m / 1440)} day${Math.round(m / 1440) === 1 ? '' : 's'}`;
 }
-/** The one-line answer to "who's on right now?", pinned under the hero headline. */
+/** Top of the page: everything live, then every final from the last two days (newest first), then the next game. */
 function homeNowLine(stats) {
   const el = $('#nowLine'); if (!el) return;
-  const live = stats.filter(s => s.gs?.live);
-  const fin = stats.filter(s => justFinished(s.gs?.last)).sort((a, b) => b.gs.last.ts - a.gs.last.ts)[0];
-  const nxt = stats.find(s => s.gs?.next && !s.pic?.offseason);
-  const s = live[0] || fin || nxt;
-  if (!s) { el.hidden = true; return; }
-  const g = live[0] ? s.gs.live : fin ? s.gs.last : s.gs.next, t = s.t;
-  el.hidden = false; el.classList.toggle('live', !!live[0]); el.classList.toggle('final', !live[0] && !!fin); el.dataset.game = gameRef(t, g);
-  el.innerHTML = live[0]
-    ? `<span class="nl-tag">● Live now</span><img src="${teamLogo(t)}" alt=""><b>${esc(t.nick)} ${g.ourScore ?? 0}–${g.oppScore ?? 0} ${g.home ? 'vs' : 'at'} ${esc(g.opp.short || g.opp.name)}</b><span class="nl-when">${esc(g.detail)}${live.length > 1 ? ` · +${live.length - 1} more live` : ''}</span>${watchLink(g.tv)}<span class="nl-go">Live game ›</span>`
-    : fin ? `<span class="nl-tag">Final</span><img src="${teamLogo(t)}" alt=""><b>${esc(t.nick)} <span class="${g.result === 'W' ? 'w' : 'l'}">${esc(g.result)} ${g.ourScore}–${g.oppScore}</b></span> ${g.home ? 'vs' : 'at'} ${rkTag(g.oppRank)}${esc(g.opp.short || g.opp.name)}</b><span class="nl-when">${esc(ago(g.date))}${nxt ? ` · next: ${esc(nxt.t.nick)} ${esc(whenShort(nxt.gs.next.date, nxt.gs.next.tbd))}` : ''}</span>${ytLink(g.home ? g.opp.name : t.name, g.home ? t.name : g.opp.name, g.date, 'Highlights')}<span class="nl-go">Box score ›</span>`
-    : `<span class="nl-tag">Next up</span><img src="${teamLogo(t)}" alt=""><b>${esc(t.nick)} ${g.home ? 'vs' : 'at'} ${rkTag(g.oppRank)}${esc(g.opp.short || g.opp.name)}</b><span class="nl-when">${esc(whenTxt(g.date, g.tbd))}</span>${watchLink(g.tv)}<span class="nl-go">Preview ›</span>`;
+  const row = (cls, t, g, tag, mid, when, link, go) => '<div class="nowline ' + cls + '" data-game="' + gameRef(t, g) + '"><span class="nl-tag">' + tag + '</span><img src="' + teamLogo(t) + '" alt=""><b>' + esc(t.nick) + ' ' + mid + '</b><span class="nl-opp">' + (g.home ? 'vs' : 'at') + ' ' + rkTag(g.oppRank) + esc(g.opp.short || g.opp.name) + '</span><span class="nl-when">' + esc(when) + '</span>' + (link || '') + '<span class="nl-go">' + go + ' ›</span></div>';
+  const live = stats.filter(s => s.gs?.live), fin = stats.filter(s => !s.gs?.live && justFinished(s.gs?.last, 48)).sort((a, b) => b.gs.last.ts - a.gs.last.ts);
+  const nxt = stats.filter(s => s.gs?.next && !s.pic?.offseason && !s.gs.live).sort((a, b) => a.gs.next.ts - b.gs.next.ts)[0];
+  const rows = [
+    ...live.map(({ t, gs: { live: g } }) => row('live', t, g, '● Live now', (g.ourScore ?? 0) + '–' + (g.oppScore ?? 0), g.detail, watchLink(g.tv), 'Live game')),
+    ...fin.map(({ t, gs: { last: g } }) => row('final', t, g, 'Final', '<span class="' + (g.result === 'W' ? 'w' : 'l') + '">' + esc(g.result) + ' ' + g.ourScore + '–' + g.oppScore + '</span>', playedTxt(g.date), ytLink(g.home ? g.opp.name : t.name, g.home ? t.name : g.opp.name, g.date, 'Highlights'), 'Box score')),
+    ...(nxt && !live.length ? [row('', nxt.t, nxt.gs.next, 'Next up', '', whenTxt(nxt.gs.next.date, nxt.gs.next.tbd), watchLink(nxt.gs.next.tv), 'Preview')] : []),
+  ];
+  el.hidden = !rows.length; el.innerHTML = rows.join('');
 }
 
 /** Big banner for the very next Philly game (or every game that's live right now). */

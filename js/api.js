@@ -90,14 +90,15 @@ const API = {
     let live = games.find(g => g.state === 'in');
     // The team-schedule feed flags a game as in progress but often carries no score until it ends, and it is cached for
     // 90s. The scoreboard is fresh (20s) and always has the score, so whenever anything looks live, read it from there.
-    const sb = await API.scoreboardGame(t);
+    const sb = t.mlbId ? null : await API.scoreboardGame(t);   // MLB ids come from MLB's own feed, which is already live
     if (sb && sb.state === 'in') live = live && live.id === sb.id ? { ...live, ...sb, label: live.label || sb.label, stype: live.stype } : sb;
     else if (live && sb && sb.id === live.id) live = null;   // the scoreboard already says it is over
     if (live && (live.ourScore == null || live.oppScore == null)) { live.ourScore ??= 0; live.oppScore ??= 0; }
     const reg = games.filter(g => g.stype !== 1 || games.every(x => x.stype === 1)); // ignore preseason if real games exist
-    const next = reg.find(g => g.state === 'pre' && g.ts > now - 3 * 3600e3) || null;
+    const next = reg.find(g => g.state === 'pre' && g.ts > now - 3 * 3600e3 && !(sb && sb.id === g.id && sb.state !== 'pre')) || null;
     let last = [...reg].reverse().find(g => g.state === 'post') || null;
     if (sb && sb.state === 'post' && (!last || last.id !== sb.id) && (!last || sb.ts >= last.ts)) { const old = games.find(g => g.id === sb.id) || {}; last = { ...old, ...sb, stype: old.stype ?? sb.stype }; }
+    if (sb && sb.state === 'post' && last && last.id === sb.id && last.ourScore == null) last = { ...last, ourScore: sb.ourScore, oppScore: sb.oppScore, result: sb.result };
     return { live, next, last, games };
   },
 
@@ -225,8 +226,13 @@ const API = {
 
   /* ---------- News ---------- */
   async news(t, limit = 8) {
-    const j = await getJSON(`${ESPN.site(t)}/news?team=${t.espnId}&limit=${limit}`, 300);
-    return (j.articles || []).map(a => ({ title: a.headline, desc: a.description, date: a.published, img: a.images?.[0]?.url, link: a.links?.web?.href || '#', team: t.key, type: a.type || '', tagged: (a.categories || []).some(c => c.type === 'team' && String(c.teamId) === String(t.espnId)) })).slice(0, limit);
+    const map = a => { const teams = (a.categories || []).filter(c => c.type === 'team'); return { title: a.headline, desc: a.description, date: a.published, img: a.images?.[0]?.url, link: a.links?.web?.href || '#', team: t.key, type: a.type || '', teams: teams.length, tagged: teams.some(c => String(c.teamId) === String(t.espnId)) }; };
+    const [j, league, gs] = await Promise.all([
+      getJSON(`${ESPN.site(t)}/news?team=${t.espnId}&limit=40`, 300),
+      newsTheme(t).league ? safe(getJSON(`${ESPN.site(t)}/news?limit=50`, 300), null) : null,   // the title race also lives in stories not tagged to us
+      timeout(safe(API.gameStatus(t), null), 5000),
+    ]);
+    return rankNews(t, [...(j.articles || []).map(map), ...(league?.articles || []).map(map)], gs).slice(0, limit);
   },
 
   /* ---------- Player detail ---------- */

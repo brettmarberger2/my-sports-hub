@@ -82,8 +82,8 @@ const seasonLabel = (t, year) => (t.league === 'nba' || t.league === 'mens-colle
 const CHAMP_TITLES = { nfl: ['NFL Championship / Super Bowl', 'NFL'], mlb: ['World Series', 'MLB'], nba: ['NBA Championship', 'NBA'] };
 
 const App = {
-  timers: [],
-  clearTimers() { this.timers.forEach(clearInterval); this.timers = []; },
-  every(fn, ms) { this.timers.push(setInterval(fn, ms)); },
+  timers: [], fns: [],
+  clearTimers() { this.timers.forEach(clearInterval); this.timers = []; this.fns = []; },
+  every(fn, ms) { this.timers.push(setInterval(fn, ms)); this.fns.push(fn); },
   token: 0,
 };

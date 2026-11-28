@@ -145,6 +145,10 @@ function resultsListHtml(t, played, { limit = 12 } = {}) {
   return `<h4 style="margin-top:16px">Results <span class="dim">${played.filter(g => g.result === 'W').length}-${played.filter(g => g.result === 'L').length}</span></h4><div class="reslist">${rows}</div>${played.length > limit ? `<a class="small" href="#/team/${t.key}/schedule">All ${played.length} results ›</a>` : ''}`;
 }
 
-/** True when a game ended recently enough that the score is still the headline (18h). */
-const FINAL_FRESH_MS = 18 * 3600e3;
-function justFinished(g) { return !!g && g.state === 'post' && Date.now() - (g.ts || new Date(g.date).getTime()) < FINAL_FRESH_MS; }
+/** True when a game is a fresh final: it started within the last `hours` hours. */
+function justFinished(g, hours = 24) { return !!g && g.state === 'post' && g.result != null && Date.now() - (g.ts || new Date(g.date).getTime()) < hours * 3600e3; }
+/** "Today", "Last night", "Yesterday" or the weekday a game was played. */
+function playedTxt(iso) {
+  const d = new Date(iso), n = new Date(), day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(), diff = Math.round((day(n) - day(d)) / 864e5);
+  return diff <= 0 ? (d.getHours() >= 17 ? 'Tonight' : 'Today') : diff === 1 ? (d.getHours() >= 17 ? 'Last night' : 'Yesterday') : d.toLocaleDateString('en-US', { weekday: 'long' });
+}

@@ -48,8 +48,9 @@ async function renderTicker() {
   const res = await Promise.all(FOCUS_KEYS.map(async k => ({ t: TEAMS[k], rg: await safe(API.recentGames(TEAMS[k], 2), null) })));
   // Same order as the rest of the site: live games first, then whoever plays soonest, then most recent result.
   const lastTs = r => (r.rg?.list?.length ? new Date(r.rg.list[r.rg.list.length - 1].date).getTime() : 0);
-  const rank = r => (r.rg?.live ? 0 : r.rg?.next ? 1 : 2);
-  res.sort((a, b) => rank(a) - rank(b) || (a.rg?.next?.ts ?? Infinity) - (b.rg?.next?.ts ?? Infinity) || lastTs(b) - lastTs(a));
+  const fresh = r => !r.rg?.live && justFinished(r.rg?.list?.[r.rg.list.length - 1]);
+  const rank = r => (r.rg?.live ? 0 : fresh(r) ? 1 : r.rg?.next ? 2 : 3);
+  res.sort((a, b) => rank(a) - rank(b) || (fresh(a) && fresh(b) ? lastTs(b) - lastTs(a) : 0) || (a.rg?.next?.ts ?? Infinity) - (b.rg?.next?.ts ?? Infinity) || lastTs(b) - lastTs(a));
   const anyLive = res.some(r => r.rg?.live);
   $('#ticker .ticker-inner').innerHTML = `<div class="ticker-label${anyLive ? ' live' : ''}"><span class="livedot"></span> ${anyLive ? 'Live' : 'Latest'}</div>${res.map(r => tickerItem(r.t, r.rg)).join('')}`;
 }
@@ -156,3 +157,6 @@ window.addEventListener('hashchange', route);
 route();
 renderTicker();
 setInterval(renderTicker, 60000);
+
+/* Coming back to the app (phone unlocked, home-screen icon tapped): redraw scores right away instead of waiting for the next tick. */
+document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') return; App.fns.forEach(f => { try { f(); } catch (e) { console.warn(e); } }); safe(renderTicker()); });

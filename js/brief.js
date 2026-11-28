@@ -87,7 +87,7 @@ async function renderBrief(t, el, alive) {
       : `${g.home ? 'vs' : 'at'} <b>${rkTag(g.oppRank)}${esc(g.opp.name)}</b> · ${esc(whenTxt(g.date, g.tbd))}${g.tv ? ` on ${esc(g.tv)}` : ''} <span data-odds="${gameRef(t, g)}"></span>${proj}. <a href="javascript:void(0)" data-game="${gameRef(t, g)}">Preview ›</a>`;
   } else next = 'Nothing on the schedule right now.';
 
-  el.innerHTML = `<div class="brief-head"><div><div class="brief-kicker">Catch me up</div><p class="brief-lead">${lead}</p>${picLine}</div></div>
+  el.innerHTML = `<div class="brief-head"><div><div class="brief-kicker">Catch me up</div><p class="brief-lead">${lead}</p>${picLine}<div id="briefOdds"></div></div></div>
     <div class="brief-cols">
       <div class="brief-main">
         <h4>How it's gone</h4><ul class="brief-list">${how.map(x => `<li>${x}</li>`).join('')}</ul>
@@ -97,5 +97,6 @@ async function renderBrief(t, el, alive) {
       </div>
       <div class="brief-news" id="briefNews"></div>
     </div>`;
-  overviewNews(t, $('#briefNews'), news, off ? 'Offseason moves' : 'Top news');
+  if (!off && t.key !== 'iufb') seasonOdds(t).then(o => { const e = $('#briefOdds'); if (alive() && e && o) e.innerHTML = oddsTilesHtml(o); });
+  overviewNews(t, $('#briefNews'), news, off ? 'Offseason moves' : newsTheme(t).title);
 }
