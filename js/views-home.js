@@ -60,6 +60,7 @@ async function viewHome({ mount, alive }) {
     </div></section>
     <div id="upNext"></div>
     <div id="liveStrip"></div>
+    <div id="homeCfp"></div>
     <section class="section home-news" id="nw"><div class="row between" style="align-items:baseline"><h2>Top news</h2><a class="btn small" href="#/news">All news →</a></div><div id="homeNews">${spinner('Loading headlines…')}</div></section>
     <section class="section" id="gd"><h2>Game day</h2><p class="section-sub">Live games first, then whoever plays next. Offseason teams sit last.</p><div class="grid g3" id="teamCards">${LIVE_KEYS.map(k => `<div class="card">${spinner()}</div>`).join('')}</div></section>
     <section class="section" id="up"><h2>Coming up</h2><div class="card" id="upcoming">${spinner('Loading schedules…')}</div></section>
@@ -159,7 +160,7 @@ async function viewHome({ mount, alive }) {
         <a class="top" href="#/team/${k}"><img src="${teamLogoOn(t)}" alt=""><div><div class="small" style="color:#ffffffb0;letter-spacing:.1em;text-transform:uppercase">${t.sportName}${t.college ? ` · ${t.conf}` : ` · ${t.since}–present`}${pic?.offseason ? ' · Offseason' : ''}</div><h3>${t.nick}</h3>
           <div class="rec">${hasRec ? esc(info.summary) : '—'}</div><div class="small" style="color:#ffffffd0">${esc(info?.standingSummary || 'Offseason')}</div></div></a>
         <div class="body">
-          ${pic ? `<a class="pstrip tone-${pic.tone}" href="#/team/${k}/picture"><span class="pl">${pic.offseason ? 'SEASON RECAP' : pic.college ? 'RANKINGS' : pic.kind === 'nba' && pic.fin ? 'LAST SEASON' : 'PLAYOFF PICTURE'}</span><b>${esc(pic.headline)}</b><span class="ps">${esc(pic.sub)}</span></a>` : ''}
+          ${pic ? `<a class="pstrip tone-${pic.tone}" href="#/team/${k}/${k === 'iufb' && cfpSeason() ? 'cfp' : 'picture'}"><span class="pl">${k === 'iufb' && cfpSeason() ? 'CFP RACE' : pic.offseason ? 'SEASON RECAP' : pic.college ? 'RANKINGS' : pic.kind === 'nba' && pic.fin ? 'LAST SEASON' : 'PLAYOFF PICTURE'}</span><b>${esc(pic.headline)}</b><span class="ps">${esc(pic.sub)}</span></a>` : ''}
           ${gs?.live ? gameBox(t, gs.live, 'LIVE') : ''}
           ${!pic?.offseason && !gs?.live && justFinished(gs?.last, 48) ? gameBox(t, gs.last, 'FINAL') : ''}
           ${!gs?.live ? (pic?.offseason ? `<div class="gamebox offbox"><div class="lab"><span>OFFSEASON MOVES</span><a class="small" href="#/news?team=${k}">All ${esc(t.nick)} news ›</a></div><div data-offnews="${k}">${offNewsRows(t, newsByKey[k])}</div><div class="dim small" style="margin-top:8px">Spring training opens in February${gs?.last ? ` · final game: <a href="javascript:void(0)" data-game="${gameRef(t, gs.last)}">${esc(gs.last.result)} ${gs.last.ourScore}–${gs.last.oppScore} ${gs.last.home ? 'vs' : '@'} ${esc(gs.last.opp.abbr || gs.last.opp.short)}</a>` : ''}</div></div>` : gameBox(t, gs?.next, 'NEXT')) : ''}
@@ -173,6 +174,7 @@ async function viewHome({ mount, alive }) {
   };
   draw();
   App.every(() => alive() && draw(), 45000);
+  const cfp = () => homeCfp($('#homeCfp'), alive).catch(e => console.warn(e)); cfp(); App.every(() => alive() && cfp(), 45000);
   homeLeaders(alive);
 
   const lists = await Promise.all(LIVE_KEYS.map(k => safe(API.news(TEAMS[k], 12), [])));

@@ -1029,3 +1029,12 @@ table.linescore th, table.linescore td { padding: 8px 10px; } table.linescore .t
 .cfprow { display: flex; align-items: center; gap: 8px; padding: 6px 4px; border-bottom: 1px solid var(--line); } .cfprow.cut { border-bottom: 2px dashed var(--bad); } .cfprow.us { background: color-mix(in srgb, #990000 10%, transparent); border-radius: 8px; }
 .cfprow .n { width: 1.6em; text-align: right; font-weight: 800; } .cfprow img { width: 22px; height: 22px; object-fit: contain; } .cfprow .g { margin-left: auto; text-align: right; }
 @media (max-width: 960px) { .nowlines .nowline { padding: 8px 10px; gap: 6px 8px; } .nowlines .nowline .nl-when { flex-basis: auto; margin-left: 0; } .oddsrow { grid-template-columns: 1fr 1fr; } }
+
+/* v26 CFP section */
+.byes, .bgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.bt { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); min-width: 0; } .bt img { width: 22px; height: 22px; object-fit: contain; } .bt .n { font-weight: 800; color: var(--muted); min-width: 1.3em; } .bt b { overflow: hidden; text-overflow: ellipsis; } .bt .dim { margin-left: auto; white-space: nowrap; } .bt.us { border: 2px solid #990000; }
+.bgame { border: 1px solid var(--line); border-radius: 12px; padding: 8px; background: var(--bg2); display: grid; gap: 6px; } .bnext { color: var(--muted); padding: 0 4px; }
+.cfpdates > div { display: grid; grid-template-columns: 150px 1fr; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); } .cfpdates .past { opacity: .5; } .cfpdates .nx b::after { content: 'Next'; margin-left: 8px; font-size: .68rem; background: var(--gold); color: #1a1200; padding: 2px 8px; border-radius: 99px; } .cfpdates span { color: var(--muted); font-weight: 600; }
+.homecfp { margin-top: 18px; border-top: 5px solid #990000; } .cfpline { display: flex; align-items: center; gap: 14px; margin: 12px 0 4px; } .cfpline .cr { font-family: var(--display); font-size: 2.6rem; line-height: 1; }
+.cfprow { flex-wrap: wrap; } .cfprow .dim { white-space: nowrap; }
+@media (max-width: 960px) { .byes, .bgrid { grid-template-columns: 1fr; } .cfpdates > div { grid-template-columns: 1fr; gap: 2px; } .bt { padding: 7px 8px; } }

@@ -6,7 +6,7 @@ const TAB_LIST = [
 const yearLabel = (t, y) => (t.league === 'nba' ? `${y - 1}–${String(y).slice(2)}` : String(y));
 
 async function viewTeam({ parts, q, mount, alive }) {
-  const key = parts[1], t = TEAMS[key], tabs = t.college ? COLLEGE_TABS : TAB_LIST, tab = tabs.some(x => x[0] === parts[2]) ? parts[2] : 'overview';
+  const key = parts[1], t = TEAMS[key], tabs = t.college ? COLLEGE_TABS.filter(([k]) => k !== 'cfp' || (t.key === 'iufb' && cfpSeason())) : TAB_LIST, tab = tabs.some(x => x[0] === parts[2]) ? parts[2] : 'overview';
   const tot = t.college ? null : H.totals(key);
   const existing = $('#teamHead')?.dataset.team === key && $('#tabBody');
   if (existing) {
@@ -36,7 +36,7 @@ async function viewTeam({ parts, q, mount, alive }) {
   // Live score / next game right in the banner, on every tab, refreshed while a game is on.
   const headNow = async () => { const el = $("#headNow"); if (!el) return; const gs = await safe(API.gameStatus(t), null); if (!alive() || !gs) return; el.innerHTML = headNowHtml(t, gs); };
   headNow(); App.every(() => alive() && headNow(), 45000);
-  const fn = { overview: t.college ? tabCollegeOverview : tabOverview, picture: t.college ? tabCollegePicture : tabPicture, leaders: (tt, o) => API.leagueTable(tt.league).then(tb => leagueLeadersTab(tt.league, tb, o.mount, o.alive)), scores: (tt, o) => leagueNewsTab(tt.league, o.mount, o.alive), roster: tabRoster, news: tabNews, injuries: tabInjuries, depth: tabDepth, contracts: tabContracts, stats: tabStats, schedule: tabSchedule, coaches: tabCoaches, history: tabHistory, legends: tabLegends, stadium: tabStadium, shop: tabShop }[tab];
+  const fn = { overview: t.college ? tabCollegeOverview : tabOverview, cfp: tabCfp, picture: t.college ? tabCollegePicture : tabPicture, leaders: (tt, o) => API.leagueTable(tt.league).then(tb => leagueLeadersTab(tt.league, tb, o.mount, o.alive)), scores: (tt, o) => leagueNewsTab(tt.league, o.mount, o.alive), roster: tabRoster, news: tabNews, injuries: tabInjuries, depth: tabDepth, contracts: tabContracts, stats: tabStats, schedule: tabSchedule, coaches: tabCoaches, history: tabHistory, legends: tabLegends, stadium: tabStadium, shop: tabShop }[tab];
   await fn(t, { mount: $('#tabBody'), q, alive, key });
   if (alive()) $('#tabBody').style.minHeight = '';
   if (alive()) $('#tabBody').style.minHeight = '';
