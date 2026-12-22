@@ -46,7 +46,7 @@ const CFP_DATES = [
   ['2027-01-15T23:00:00-05:00', 'Semifinals: Orange (Jan 14) and Sugar (Jan 15)', 'Jan 14–15'],
   ['2027-01-25T23:00:00-05:00', 'National championship, Las Vegas', 'Mon, Jan 25'],
 ];
-const cfpSeason = (now = new Date()) => { const m = now.getMonth() + 1; return m >= 11 || m === 1; };
+const cfpSeason = (now = new Date()) => { const m = now.getMonth() + 1; return (m >= 11 || m === 1) && !offFlag('iufb'); };
 const CFP_P4 = { acc: 'ACC', big12: 'Big 12', big10: 'Big Ten', sec: 'SEC' }, CFP_G6 = ['american', 'usa', 'midam', 'mwest', 'pac12', 'belt'];
 async function cfbConfMap() {
   const j = await safe(getJSON(ESPN_V2(TEAMS.iufb) + '/standings?level=3', 180), null), m = {};
@@ -136,7 +136,8 @@ function cfpStatus(d) {
 }
 async function raceHtml(t) {
   if (t.key !== 'iufb' || !cfpSeason()) return '';
-  const d = await raceData(t), h = oddsTilesHtml(d.odds) + b10Box(d) + bubbleBox(d);
+  const d = await raceData(t); if (collegeSeasonOver(t, d.gs)) return '';
+  const h = oddsTilesHtml(d.odds) + b10Box(d) + bubbleBox(d);
   return h ? '<div class="row between"><h3 style="margin:0">College Football Playoff</h3><a class="btn small" href="#/team/iufb/cfp">Bracket, rankings &amp; dates ›</a></div>' + h : '';
 }
 /** CFP tab on the IU football page. */
@@ -160,7 +161,7 @@ async function tabCfp(t, { mount, alive }) {
 /** Home page card. */
 async function homeCfp(el, alive) {
   const t = TEAMS.iufb; if (!el || !cfpSeason()) return;
-  const d = await safe(raceData(t), null); if (!alive() || !d || (!d.cfp && !d.post.length)) return;
+  const d = await safe(raceData(t), null); if (!alive() || !d || (!d.cfp && !d.post.length) || collegeSeasonOver(t, d.gs)) { if (el) el.innerHTML = ''; return; }
   const s = cfpStatus(d), list = await safe(API.news(t, 40), []); if (!alive()) return;
   const top = list.filter(a => a.keep && a.theme).slice(0, 2);
   el.innerHTML = '<div class="card racecard homecfp"><div class="row between"><h3 style="margin:0"><img src="' + teamLogo(t) + '" alt="" width="26" height="26" style="vertical-align:-6px;margin-right:8px">Indiana and the CFP</h3><a class="btn small" href="#/team/iufb/cfp">Full CFP picture ›</a></div><div class="cfpline"><b class="cr">' + (s.rank ? '#' + s.rank : 'NR') + '</b><div><b>' + esc(s.head) + '</b><div class="small muted">' + esc([s.sub, s.now].filter(Boolean).join(' · ')) + '</div></div></div>' + oddsTilesHtml(d.odds) + (d.steps.length && !d.post.length ? '<div class="racesteps" style="margin-top:10px">' + d.steps.map(x => '<div class="rs ' + x.cls + '" data-game="espn|college-football|' + x.gid + '"><span class="ic">' + x.ic + '</span><b>' + esc(x.label) + '</b><span class="small">' + esc(x.note) + '</span></div>').join('') + '</div>' : '') + top.map(a => '<a class="offrow" href="' + esc(a.link) + '" target="_blank" rel="noopener"><span class="t">' + esc(a.title) + '</span><span class="dim small">' + ago(a.date) + '</span></a>').join('') + '</div>';

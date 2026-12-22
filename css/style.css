@@ -1038,3 +1038,12 @@ table.linescore th, table.linescore td { padding: 8px 10px; } table.linescore .t
 .homecfp { margin-top: 18px; border-top: 5px solid #990000; } .cfpline { display: flex; align-items: center; gap: 14px; margin: 12px 0 4px; } .cfpline .cr { font-family: var(--display); font-size: 2.6rem; line-height: 1; }
 .cfprow { flex-wrap: wrap; } .cfprow .dim { white-space: nowrap; }
 @media (max-width: 960px) { .byes, .bgrid { grid-template-columns: 1fr; } .cfpdates > div { grid-template-columns: 1fr; gap: 2px; } .bt { padding: 7px 8px; } }
+
+/* v27 offseason + recruiting */
+.offcard { margin-bottom: 18px; border-top: 5px solid var(--team, #990000); } .offcard[hidden] { display: none; }
+.reclist { display: grid; gap: 6px; margin-top: 10px; }
+.recrow { display: flex; align-items: center; gap: 12px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 12px; color: var(--text); background: var(--card); }
+.recrow:hover { text-decoration: none; border-color: var(--dim); }
+.recrow .rs { color: var(--gold); letter-spacing: -1px; font-size: .78rem; line-height: 1; margin-bottom: 2px; } .recrow .rn { display: flex; flex-direction: column; min-width: 0; flex: 1; } .recrow .rn b { font-size: 1rem; }
+.recrow .rg { display: flex; flex-direction: column; align-items: flex-end; text-align: right; } .recrow .rg b { font-family: var(--display); font-size: 1.4rem; line-height: 1; }
+@media (max-width: 960px) { .recrow { gap: 8px; padding: 8px 10px; } }

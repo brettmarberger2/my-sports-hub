@@ -47,8 +47,53 @@ async function teamInfoFromTable(t) {
 }
 
 /** "Playoff picture" stand-in for college teams: ranking + conference position, shaped like the pro pictures the home page reads. */
+/** A college season is over once nothing is live or scheduled and the last game is played (bowl or playoff included). */
+function collegeSeasonOver(t, gs) {
+  if (!gs || gs.live || gs.next || !gs.last) return false;
+  const d = new Date(), m = d.getMonth() + 1;
+  if (t.sport === 'football' && m === 12 && d.getDate() <= 10 && !gs.games.some(g => g.stype === 3)) return false;   // bowl and playoff games are still being announced
+  return true;
+}
+const offFlag = (k, v) => { try { if (v === undefined) return localStorage.getItem('off:' + k) === '1'; localStorage.setItem('off:' + k, v ? '1' : '0'); } catch (e) { return false; } };
+/** "IU went 11-3: Big Ten champions, then lost to BYU 31–21 in the CFP first round." */
+function collegeRecap(t, gs) {
+  const g = (gs?.games || []).filter(x => x.state === 'post' && x.stype !== 1 && x.result), w = g.filter(x => x.result === 'W').length, l = g.filter(x => x.result === 'L').length;
+  const title = g.find(x => /championship/i.test(x.note || x.label || '') && x.stype !== 3), post = g.filter(x => x.stype === 3), last = post[post.length - 1];
+  const bits = [];
+  if (title) bits.push(title.result === 'W' ? `<b>${esc(t.conf)} champions</b> (beat ${esc(title.opp.short)} ${title.ourScore}–${title.oppScore})` : `lost the ${esc(t.conf)} title game to ${esc(title.opp.short)}`);
+  if (last) bits.push(`${last.result === 'W' ? 'won' : 'lost'} ${last.result === 'W' ? 'vs' : 'to'} ${esc(last.opp.short)} ${Math.max(last.ourScore, last.oppScore)}–${Math.min(last.ourScore, last.oppScore)} in the ${esc((last.note || last.label || 'postseason').replace(/ Game$/, '').replace(/College Football Playoff/, 'CFP'))}`);
+  return { w, l, title, last, text: `${t.college ? 'Indiana' : 'The ' + esc(t.nick)} went <b>${w}-${l}</b>${bits.length ? ': ' + bits.join(', then ') : ''}.` };
+}
+/** The recruiting class (ESPN): signees and commits with grade, stars and ESPN 300 rank. */
+const recruitYear = (d = new Date()) => (d.getMonth() >= 6 ? d.getFullYear() + 1 : d.getFullYear());
+async function recruitClass(t, year = recruitYear()) {
+  const j = await getJSON(`${ESPN.core(t)}/seasons/${year}/teams/${t.espnId}/recruits?limit=100`, 3600);
+  const rows = await pool(j.items || [], 8, it => safe(getJSON(it.$ref.replace(/^http:/, 'https:'), 21600), null));
+  const at = (r, n) => r.attributes?.find(a => a.name === n)?.value;
+  return { year, list: rows.filter(Boolean).map(r => { const a = r.athlete || {}, g = +r.grade || 0, rk = at(r, 'rank');
+    return { id: a.id, name: a.displayName, pos: a.position?.abbreviation || '', ht: a.height ? `${Math.floor(a.height / 12)}'${a.height % 12}"` : '', wt: a.weight || '', from: [a.hometown?.city, a.hometown?.stateAbbreviation].filter(Boolean).join(', '), hs: a.highSchool?.name || '', grade: g,
+      stars: g >= 90 ? 5 : g >= 80 ? 4 : g >= 70 ? 3 : g >= 60 ? 2 : 0, rank: rk && rk < 999 ? rk : null, posRank: at(r, 'positionRank'), status: r.status?.description || '', link: a.links?.find(l => (l.rel || []).includes('playercard'))?.href || '' };
+  }).sort((a, b) => b.grade - a.grade || a.name.localeCompare(b.name)) };
+}
+function recruitHtml(t, rc, { limit = 100 } = {}) {
+  if (!rc?.list?.length) return '<div class="muted small">ESPN has no recruiting class listed yet.</div>';
+  const L = rc.list, signed = L.filter(r => /sign|enroll/i.test(r.status)).length, top = L.filter(r => r.stars >= 4).length, e300 = L.filter(r => r.rank).length, inState = L.filter(r => / IN$/.test(r.from)).length;
+  const star = n => (n ? '★'.repeat(n) : '—');
+  return `<div class="oddsrow"><div><b>${L.length}</b><span>${signed === L.length ? 'Signed' : signed + ' signed · ' + (L.length - signed) + ' committed'}</span></div><div><b>${top}</b><span>Four-star or better</span></div><div><b>${e300}</b><span>In the ESPN 300</span></div><div><b>${inState}</b><span>From Indiana</span></div></div>
+    <div class="reclist">${L.slice(0, limit).map(r => `<a class="recrow" href="${esc(r.link || '#')}" target="_blank" rel="noopener"><span class="rn"><span class="rs">${star(r.stars)}</span><b>${esc(r.name)}</b><span class="small muted">${esc([r.pos, [r.ht, r.wt ? r.wt + ' lb' : ''].filter(Boolean).join(', '), r.from].filter(Boolean).join(' · '))}</span><span class="small dim">${esc(r.hs)}</span></span><span class="rg"><b>${r.grade || '—'}</b><span class="small dim">${r.rank ? 'ESPN 300 #' + r.rank : r.posRank && r.posRank < 999 ? '#' + r.posRank + ' ' + esc(r.pos) : 'grade'}</span></span></a>`).join('')}</div>
+    ${L.length > limit ? `<a class="btn small" style="margin-top:10px" href="#/team/${t.key}/recruits">All ${L.length} recruits ›</a>` : ''}
+    <p class="dim small" style="margin:8px 0 0">ESPN recruiting grades. On ESPN's scale 90+ is five stars, 80–89 four, 70–79 three. Tap a player for his ESPN profile.</p>`;
+}
+async function tabRecruits(t, { mount, alive }) {
+  mount.innerHTML = `<div class="card">${spinner('Loading the recruiting class…')}</div>`;
+  const [rc, news] = await Promise.all([safe(recruitClass(t), null), safe(API.news(t, 40), [])]); if (!alive()) return;
+  const rnews = news.filter(a => a.keep && /recruit|commit|sign|class|portal|transfer|five-star|four-star/i.test(a.title));
+  mount.innerHTML = `<div class="split"><div class="stack"><div class="card"><h3>${rc?.year || recruitYear()} recruiting class</h3>${recruitHtml(t, rc)}</div></div><div class="stack"><div class="card" id="recNews"></div></div></div>`;
+  overviewNews(t, $('#recNews'), rnews.length ? rnews : news, rnews.length ? 'Recruiting and portal news' : 'Latest ' + t.nick + ' news');
+}
+
 async function collegePicture(t) {
-  const [std, ranks] = await Promise.all([collegeStandings(t), safe(collegeRanks(t), [])]);
+  const [std, ranks, gs] = await Promise.all([collegeStandings(t), safe(collegeRanks(t), []), safe(API.gameStatus(t), null)]);
   const us = std.us || { id: String(t.espnId), w: 0, l: 0, t: 0, conf: '0-0', divRank: 0, divName: t.conf };
   const ap = apRank(ranks), cfp = ranks.find(r => r.short === 'CFP')?.us?.rank ?? null, coach = ranks.find(r => r.short === 'Coaches')?.us?.rank ?? null;
   const lead = cfp ? `#${cfp} IN THE CFP RANKINGS` : ap ? `#${ap} IN THE AP POLL` : coach ? `#${coach} IN THE COACHES POLL` : 'UNRANKED';
@@ -57,7 +102,15 @@ async function collegePicture(t) {
   return {
     kind: t.league, college: true, us: { ...us, divName: t.conf }, tone: ap || cfp ? 'in' : 'idle', headline: lead, sub, bullets: [], tiles: [], left: 0, G: t.gamesInSeason, inField: !!(ap || cfp),
     statusShort: `${ap || cfp ? `${cfp ? 'CFP' : 'AP'} #${cfp || ap} · ` : ''}${rec}`, scopes: [{ key: 'conf', label: t.conf, rows: std.rows }], ranks, std,
+    ...collegeOffFields(t, gs),
   };
+}
+function collegeOffFields(t, gs) {
+  const over = collegeSeasonOver(t, gs); offFlag(t.key, over);
+  if (!over) return {};
+  const r = collegeRecap(t, gs);
+  return { offseason: true, tone: r.title?.result === 'W' ? 'in' : 'idle', headline: 'SEASON OVER', sub: r.text.replace(/<[^>]+>/g, ''), statusShort: `Offseason · ${r.w}-${r.l}${r.title?.result === 'W' ? ' · ' + t.conf + ' champs' : ''}`, offLead: r.text,
+    offNext: t.sport === 'football' ? 'Next: the transfer portal, early enrollees and spring practice' : 'Next: the transfer portal and recruiting', offLabel: t.sport === 'football' ? 'RECRUITING & OFFSEASON' : 'OFFSEASON' };
 }
 
 /* Wrap the shared data functions so the college teams and the Phillies' offseason flow through every existing page. */
@@ -82,7 +135,7 @@ async function applyMlbOffseason(pic, t) {
   const mine = (ps?.series || []).filter(s => s.involvesUs);
   if (mine.some(s => !s.over)) return;
   const last = mine[mine.length - 1], us = pic.us, rec = `${us.w}-${us.l}`;
-  pic.offseason = true; pic.tone = 'idle'; pic.bullets = [];
+  pic.offseason = true; pic.tone = 'idle'; pic.bullets = []; pic.offNext = 'Spring training opens in February'; pic.offLabel = 'OFFSEASON MOVES';
   if (last) {
     const usIsA = last.teamA.id === t.mlbId, uw = usIsA ? last.winsA : last.winsB, ow = usIsA ? last.winsB : last.winsA, opp = usIsA ? last.teamB : last.teamA, won = uw > ow;
     pic.postseasonResult = { series: last, won, uw, ow, opp };
@@ -102,7 +155,7 @@ function offseasonBannerHtml(pic, t) {
 }
 
 /* ---------- College team page ---------- */
-const COLLEGE_TABS = [['overview', 'Overview'], ['cfp', 'CFP'], ['news', 'News'], ['schedule', 'Schedule'], ['picture', 'Standings & Rankings'], ['roster', 'Roster'], ['injuries', 'Injuries'], ['stats', 'Stats'], ['shop', 'Shop']];
+const COLLEGE_TABS = [['overview', 'Overview'], ['cfp', 'CFP'], ['recruits', 'Recruiting'], ['news', 'News'], ['schedule', 'Schedule'], ['picture', 'Standings & Rankings'], ['roster', 'Roster'], ['injuries', 'Injuries'], ['stats', 'Stats'], ['shop', 'Shop']];
 
 function collegeStandingsTable(std, t, { windowAround = false } = {}) {
   if (!std.rows.length) return errBox('Conference standings are not available yet.');
@@ -126,7 +179,7 @@ function pollCardHtml(poll, t, { limit = 25 } = {}) {
 }
 
 async function tabCollegeOverview(t, { mount, alive }) {
-  mount.innerHTML = `${t.key === 'iufb' ? '<div class="card racecard" id="ovRace" hidden></div>' : ''}<div class="card brief" id="ovBrief">${spinner('Catching you up…')}</div><div class="split"><div class="stack">
+  mount.innerHTML = `<div class="card offcard" id="ovOff" hidden></div>${t.key === 'iufb' ? '<div class="card racecard" id="ovRace" hidden></div>' : ''}<div class="card brief" id="ovBrief">${spinner('Catching you up…')}</div><div class="split"><div class="stack">
       <div class="card" id="ovGames">${spinner()}</div>
       <div class="card" id="ovLast">${spinner('Loading last game…')}</div>
       <div class="card"><h3>${esc(t.conf)} standings</h3><div id="ovStd">${spinner()}</div></div>
@@ -146,6 +199,12 @@ async function tabCollegeOverview(t, { mount, alive }) {
       <a class="btn small" style="margin-top:14px" href="#/team/${t.key}/schedule">Full schedule &amp; results →</a>`;
     fillPreviewLines($('#ovGames'));
   };
+  gsP.then(async gs => {
+    if (!alive() || !collegeSeasonOver(t, gs)) return;
+    const r = collegeRecap(t, gs), rc = t.sport === 'football' ? await safe(recruitClass(t), null) : null, el = $('#ovOff'); if (!alive() || !el) return;
+    el.hidden = false;
+    el.innerHTML = `<div class="row between"><h3 style="margin:0">The offseason</h3>${rc ? `<a class="btn small" href="#/team/${t.key}/recruits">Full recruiting class ›</a>` : ''}</div><p class="small muted" style="margin:10px 0 4px">${r.w}-${r.l}${r.title?.result === 'W' ? ' · ' + esc(t.conf) + ' champions' : ''}${r.last ? ' · final game: ' + esc(r.last.result) + ' ' + r.last.ourScore + '–' + r.last.oppScore + ' vs ' + esc(r.last.opp.short) : ''}</p>${r.last ? `<div class="row" style="gap:8px;margin-bottom:6px"><a class="btn small" href="javascript:void(0)" data-game="${gameRef(t, r.last)}">Final game box score ›</a>${ytLink(r.last.home ? r.last.opp.name : t.name, r.last.home ? t.name : r.last.opp.name, r.last.date, 'Highlights')}</div>` : ''}${rc ? `<h4 style="margin-top:14px">${rc.year} recruiting class</h4>${recruitHtml(t, rc, { limit: 6 })}` : ''}`;
+  });
   const drawRace = async () => { const h = await safe(raceHtml(t), ''), e = $('#ovRace'); if (alive() && e) { e.hidden = !h; if (h) e.innerHTML = h; } };
   if (t.key === 'iufb') { drawRace(); App.every(() => alive() && drawRace(), 45000); }
   drawGames(); App.every(() => alive() && drawGames(), 45000);

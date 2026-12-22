@@ -43,7 +43,7 @@ async function viewHome({ mount, alive }) {
         <div class="tri"><span></span><span></span><span></span></div>
         <h1>My sports,<br><em>right now.</em></h1>
         <div class="nowlines" id="nowLine" hidden></div>
-        <p class="lede">Game days, odds, lineups, standings and news for the Eagles and 76ers, plus Indiana football and basketball. The Phillies are in the offseason. Every season since ${yr.min} is in the history section.</p>
+        <p class="lede">Live games, odds, lineups, standings and news for IU basketball, the 76ers and the Eagles, plus offseason moves for the Phillies and IU football. Every season since ${yr.min} is in the history section.</p>
         <div class="herobtns">
           <a class="btn primary" style="--team:#0b1a30" href="javascript:void(0)" data-qv>⚡ Game day</a>
           <a class="btn" href="javascript:void(0)" data-jump="gd">Scores &amp; next games</a>
@@ -120,7 +120,7 @@ async function viewHome({ mount, alive }) {
   phillySkyline().then(url => { if (!alive() || !url) return; const h = $('.hero'); h.style.setProperty('--skyline', `url('${url}')`); h.classList.add('photo'); });
   // Headlines per team, filled once the news feeds arrive; offseason tiles and cards read from it on every redraw.
   const newsByKey = {};
-  const offTileChip = k => { const a = newsByKey[k]?.length ? newsSplit(newsByKey[k]).top[0] : null; return `<a class="ht-g offchip" href="${a ? esc(a.link) : `#/news?team=${k}`}" ${a ? 'target="_blank" rel="noopener"' : ''} data-offtile="${k}"><span class="l">OFFSEASON MOVES</span><span class="ttl">${a ? esc(a.title) : newsByKey[k] ? 'Latest news ›' : 'Loading…'}</span></a>`; };
+  const offTileChip = k => { const a = newsByKey[k]?.length ? newsSplit(newsByKey[k]).top[0] : null; return `<a class="ht-g offchip" href="${a ? esc(a.link) : `#/news?team=${k}`}" ${a ? 'target="_blank" rel="noopener"' : ''} data-offtile="${k}"><span class="l">${esc(TEAMS[k].college ? 'OFFSEASON' : 'OFFSEASON MOVES')}</span><span class="ttl">${a ? esc(a.title) : newsByKey[k] ? 'Latest news ›' : 'Loading…'}</span></a>`; };
   const fillOffNews = () => { $$('[data-offnews]').forEach(el => { el.innerHTML = offNewsRows(TEAMS[el.dataset.offnews], newsByKey[el.dataset.offnews]); }); $$('[data-offtile]').forEach(el => { el.outerHTML = offTileChip(el.dataset.offtile); }); };
   const draw = async () => {
     const stats = await Promise.all(LIVE_KEYS.map(async k => {
@@ -163,7 +163,7 @@ async function viewHome({ mount, alive }) {
           ${pic ? `<a class="pstrip tone-${pic.tone}" href="#/team/${k}/${k === 'iufb' && cfpSeason() ? 'cfp' : 'picture'}"><span class="pl">${k === 'iufb' && cfpSeason() ? 'CFP RACE' : pic.offseason ? 'SEASON RECAP' : pic.college ? 'RANKINGS' : pic.kind === 'nba' && pic.fin ? 'LAST SEASON' : 'PLAYOFF PICTURE'}</span><b>${esc(pic.headline)}</b><span class="ps">${esc(pic.sub)}</span></a>` : ''}
           ${gs?.live ? gameBox(t, gs.live, 'LIVE') : ''}
           ${!pic?.offseason && !gs?.live && justFinished(gs?.last, 48) ? gameBox(t, gs.last, 'FINAL') : ''}
-          ${!gs?.live ? (pic?.offseason ? `<div class="gamebox offbox"><div class="lab"><span>OFFSEASON MOVES</span><a class="small" href="#/news?team=${k}">All ${esc(t.nick)} news ›</a></div><div data-offnews="${k}">${offNewsRows(t, newsByKey[k])}</div><div class="dim small" style="margin-top:8px">Spring training opens in February${gs?.last ? ` · final game: <a href="javascript:void(0)" data-game="${gameRef(t, gs.last)}">${esc(gs.last.result)} ${gs.last.ourScore}–${gs.last.oppScore} ${gs.last.home ? 'vs' : '@'} ${esc(gs.last.opp.abbr || gs.last.opp.short)}</a>` : ''}</div></div>` : gameBox(t, gs?.next, 'NEXT')) : ''}
+          ${!gs?.live ? (pic?.offseason ? `<div class="gamebox offbox"><div class="lab"><span>${esc(pic.offLabel || 'OFFSEASON')}</span><a class="small" href="#/news?team=${k}">All ${esc(t.nick)} news ›</a></div><div data-offnews="${k}">${offNewsRows(t, newsByKey[k])}</div><div class="dim small" style="margin-top:8px">${esc(pic.offNext || '')}${gs?.last ? ` · final game: <a href="javascript:void(0)" data-game="${gameRef(t, gs.last)}">${esc(gs.last.result)} ${gs.last.ourScore}–${gs.last.oppScore} ${gs.last.home ? 'vs' : '@'} ${esc(gs.last.opp.abbr || gs.last.opp.short)}</a>` : ''}</div></div>` : gameBox(t, gs?.next, 'NEXT')) : ''}
           ${pic?.offseason || (!gs?.live && justFinished(gs?.last, 48)) ? '' : gameBox(t, gs?.last, 'LAST')}
           <div class="row small muted" style="margin-top:auto">${tot ? `<span>🏆 ${tot.titles} titles</span><span>📈 ${tot.w}–${tot.l}${tot.t ? '–' + tot.t : ''} all-time</span>` : `<span>${esc(t.conf)} · Bloomington, IN</span>`}<a href="#/team/${k}" style="margin-left:auto;font-weight:700">Team hub →</a></div>
         </div></div>`;

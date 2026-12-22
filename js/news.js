@@ -4,6 +4,7 @@
 /** What each team's coverage should be about at this point of its year. */
 function newsTheme(t, now = new Date()) {
   const m = now.getMonth() + 1;
+  if (t.college && offFlag(t.key)) return { title: t.sport === 'football' ? 'Recruiting and offseason' : 'Offseason news', off: true, re: /recruit|commit|sign(ing|ee|s|ed)?\b|class|portal|transfer|coordinator|staff|hire|NFL draft|declar|return(ing|s)?\b|spring|five-star|four-star|enroll|extension|contract/i };
   if (t.key === 'iufb') return m >= 11 || m === 1 ? { title: 'Big Ten and playoff race', league: true, re: /playoff|\bCFP\b|bubble|bracket|committee|anger index|big ten (title|champ|football)|title game|conference championship|clinch|bowl|AP (poll|top)|top 25/i }
     : m >= 8 ? { title: 'Top news', re: /big ten|\bCFP\b|playoff|top 25|AP poll|rankings/i } : { title: 'Offseason news', off: true, re: /portal|transfer|recruit|commit|spring|coach|schedule/i };
   if (t.key === 'iubb') return m === 3 || (m === 4 && now.getDate() < 10) ? { title: 'March Madness watch', re: /march madness|ncaa tournament|bracket|selection sunday|big ten/i }
@@ -24,8 +25,8 @@ function rankNews(t, list, gs, now = Date.now()) {
     if (/^preview$/i.test(a.type) && lastTs > time) s -= 10;                                  // that game has been played
     if (/^recap$/i.test(a.type) && a.tagged) s += lastTs && time > lastTs && now - time < 2 * 864e5 ? 3 : days > 4 ? -5 : 0;
     if (th.off && /^(recap|preview)$/i.test(a.type)) s -= 8;
-    const topic = /playoff|\bCFP\b|bubble|committee|anger index/i.test(a.title) && t.key === 'iufb' ? 'CFP race' : /big ten (title|champ)|title game|conference champ|clinch/i.test(a.title) && t.college ? 'Big Ten race' : /bracketology/i.test(a.title) ? 'Bracketology'
-      : /injur|concussion|\bMRI\b|hamstring|\billness\b|\bIR\b|\bout (vs|against|for)/i.test(a.title) ? 'Injuries' : th.off && /free agen|trade|sign|deal|hire|extension/i.test(a.title) ? 'Moves' : '';
+    const topic = /playoff|\bCFP\b|bubble|committee|anger index/i.test(a.title) && t.key === 'iufb' && !th.off ? 'CFP race' : /big ten (title|champ)|title game|conference champ|clinch/i.test(a.title) && t.college ? 'Big Ten race' : /bracketology/i.test(a.title) ? 'Bracketology'
+      : /injur|concussion|\bMRI\b|hamstring|\billness\b|\bIR\b|\bout (vs|against|for)/i.test(a.title) ? 'Injuries' : t.college && th.off && /portal|transfer/i.test(a.title) ? 'Portal' : t.college && th.off && /recruit|commit|signee|signing|class|five-star|four-star/i.test(a.title) ? 'Recruiting' : th.off && /free agen|trade|sign|deal|hire|extension/i.test(a.title) ? 'Moves' : '';
     return { ...a, score: s, theme, noise, topic, keep: !noise && (a.tagged || (theme && /big ten|playoff|bCFPb|bubble|committee/i.test(a.title))) && s > -4 };
   }).sort((a, b) => b.score - a.score);
 }

@@ -45,14 +45,14 @@ async function renderBrief(t, el, alive) {
   let lead;
   if (off) {
     const r = pic.postseasonResult;
-    lead = `The ${esc(t.nick)}' season is over. They went <b>${esc(rec || pic.sub.split(' ')[0])}</b> and ${r ? (r.won ? `won the ${esc(r.series.round)}` : `lost the ${esc(r.series.round)} to the ${esc(r.opp.name)} ${r.uw}-${r.ow}`) : 'missed the postseason'}.`;
+    lead = pic.offLead || `The ${esc(t.nick)}' season is over. They went <b>${esc(rec || pic.sub.split(' ')[0])}</b> and ${r ? (r.won ? `won the ${esc(r.series.round)}` : `lost the ${esc(r.series.round)} to the ${esc(r.opp.name)} ${r.uw}-${r.ow}`) : 'missed the postseason'}.`;
   } else if (t.college) {
     const rk = (pic?.headline || '').match(/#(\d+) IN THE (CFP|AP|COACHES)/i), us = pic?.us;
     lead = `The Hoosiers are <b>${esc(rec || '0-0')}</b>${rk ? `, ranked <b>#${rk[1]}</b> in the ${rk[2] === 'CFP' ? 'College Football Playoff rankings' : rk[2] === 'AP' ? 'AP poll' : 'coaches poll'}` : ', unranked'}${us?.conf && us.conf !== '0-0' ? `, ${esc(us.conf)} in the ${esc(t.conf)} (${ord(us.divRank)})` : ''}${res.length ? `, and ${streakPhrase(res)}` : ''}.`;
   } else {
     lead = `The ${esc(t.nick)} are <b>${esc(rec || '0-0')}</b>${info?.standingSummary ? `, ${esc(info.standingSummary)}` : ''}${res.length ? `, and ${streakPhrase(res)}` : ''}.`;
   }
-  const picLine = pic && !off && !t.college ? `<div class="brief-pic tone-${pic.tone}"><b>${esc(pic.headline)}</b>${pic.sub ? ` · ${esc(pic.sub)}` : ''} <a href="#/team/${t.key}/picture">Full picture ›</a></div>` : t.college && pic?.ranks?.length ? `<div class="brief-pic tone-${pic.tone}"><b>${esc(pic.headline)}</b> · ${esc(pic.sub)} <a href="#/team/${t.key}/picture">Rankings ›</a></div>` : '';
+  const picLine = off && t.college ? '' : pic && !off && !t.college ? `<div class="brief-pic tone-${pic.tone}"><b>${esc(pic.headline)}</b>${pic.sub ? ` · ${esc(pic.sub)}` : ''} <a href="#/team/${t.key}/picture">Full picture ›</a></div>` : t.college && pic?.ranks?.length ? `<div class="brief-pic tone-${pic.tone}"><b>${esc(pic.headline)}</b> · ${esc(pic.sub)} <a href="#/team/${t.key}/picture">Rankings ›</a></div>` : '';
 
   /* How it's gone */
   const how = [];
@@ -78,7 +78,7 @@ async function renderBrief(t, el, alive) {
   /* What's next */
   let next = '';
   const g = gs?.live || gs?.next;
-  if (off) next = `Spring training opens in February. Until then the story is the roster: free agency, trades and extensions. The latest moves are listed under <b>Offseason moves</b> on this page, and the full feed is in <a href="#/team/${t.key}/news">News</a>.`;
+  if (off) next = t.college ? `${esc(pic.offNext || '')}. ${t.sport === 'football' ? `The signed class is under <a href="#/team/${t.key}/recruits">Recruiting</a>, and` : ''} the latest recruiting and portal stories are in <a href="#/team/${t.key}/news">News</a>.` : `Spring training opens in February. Until then the story is the roster: free agency, trades and extensions. The latest moves are listed under <b>Offseason moves</b> on this page, and the full feed is in <a href="#/team/${t.key}/news">News</a>.`;
   else if (g) {
     let proj = '';
     if (!t.mlbId) { const s = await T(6000)(safe(API.gameSummary('espn', t.league, g.id), null)); const p = s?.predict?.[String(t.espnId)]; if (p != null) { const pr = p.toFixed(0); proj = ` · ESPN gives them ${/^(8|11$|18$)/.test(pr) ? 'an' : 'a'} <b>${pr}%</b> chance`; } }
@@ -98,5 +98,5 @@ async function renderBrief(t, el, alive) {
       <div class="brief-news" id="briefNews"></div>
     </div>`;
   if (!off && t.key !== 'iufb') seasonOdds(t).then(o => { const e = $('#briefOdds'); if (alive() && e && o) e.innerHTML = oddsTilesHtml(o); });
-  overviewNews(t, $('#briefNews'), news, off ? 'Offseason moves' : newsTheme(t).title);
+  overviewNews(t, $('#briefNews'), news, off && !t.college ? 'Offseason moves' : newsTheme(t).title);
 }
