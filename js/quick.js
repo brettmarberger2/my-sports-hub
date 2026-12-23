@@ -52,24 +52,28 @@ async function teamsByActivity(keys = LIVE_KEYS) {
 }
 const qvSegHtml = (order, on) => order.map(({ k, live, off }) => `<button data-k="${k}" class="${k === on ? 'on' : ''}"><img src="${esc(teamLogo(TEAMS[k]))}" alt="">${esc(QV_SHORT[k])}${live ? '<span class="lvpill">Live</span>' : off ? ' <span class="dim small">offseason</span>' : ''}</button>`).join('');
 
+/** Game day: what's live, what just ended and what's coming, across every team. Tap a game for the preview, a team for its snapshot. */
 async function openQuickView(startKey) {
-  openModal(`<div class="qv-head"><div class="small" style="opacity:.8;letter-spacing:.12em;text-transform:uppercase">${esc(new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }))}</div><h2>⚡ Game day</h2></div>
-    <div class="pl-body qv"><div class="seg qv-seg" id="qvSeg">${qvSegHtml(LIVE_KEYS.map(k => ({ k })), startKey)}</div><div id="qvBox">${spinner('Checking the schedule…')}</div></div>`);
-  const order = await teamsByActivity();
-  if (!$('#qvBox')) return;
-  const pick = startKey || order[0].k;
-  $('#qvSeg').innerHTML = qvSegHtml(order, pick);
-  const draw = async k => {
-    $$('#qvSeg button').forEach(b => b.classList.toggle('on', b.dataset.k === k));
-    const box = $('#qvBox'); box.innerHTML = spinner('Loading…'); box.dataset.k = k;
-    const html = await safe(qvPane(TEAMS[k]), null);
-    if (!$('#qvBox') || $('#qvBox').dataset.k !== k) return;
-    $('#qvBox').innerHTML = html || errBox('Could not load this team right now.');
-    fillPreviewLines($('#qvBox'));
+  if (startKey && TEAMS[startKey]) return openTeamSnapshot(startKey);
+  openModal('<div class="qv-head"><div class="small" style="opacity:.8;letter-spacing:.12em;text-transform:uppercase">' + esc(new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })) + '</div><h2>⚡ Game day</h2></div><div class="pl-body qv" id="gdBody">' + spinner('Checking every schedule…') + '</div>');
+  const draw = async () => {
+    const stats = await Promise.all(LIVE_KEYS.map(async k => { const t = TEAMS[k]; const [gs, pic] = await Promise.all([timeout(safe(API.gameStatus(t), null), 8000), timeout(safe(API.picture(t), null), 8000)]); return { k, t, gs, pic }; }));
+    const el = $('#gdBody'); if (!el) return;
+    const a = agenda(stats), sec = (h, body) => body ? '<h4 class="qv-h">' + h + '</h4>' + body : '';
+    const big = ({ t, g }, fin) => '<div class="gdcard' + (fin ? ' fin' : ' live') + '" role="link" data-game="' + gameRef(t, g) + '" style="--c1:' + t.primary + '"><span class="' + (fin ? 'qv-tag' : 'badge live') + '">' + (fin ? 'Final' : 'Live') + '</span><img src="' + teamLogo(t) + '" alt=""><b>' + esc(t.nick) + ' ' + (fin ? '<span class="' + (g.result === 'W' ? 'win' : 'loss') + '">' + g.result + ' ' + g.ourScore + '–' + g.oppScore + '</span>' : (g.ourScore ?? 0) + '–' + (g.oppScore ?? 0)) + '</b><span class="small muted">' + (g.home ? 'vs' : 'at') + ' ' + esc(g.opp.short || g.opp.name) + ' · ' + esc(fin ? playedTxt(g.date) : g.detail) + '</span>' + (fin ? ytLink(g.home ? g.opp.name : t.name, g.home ? t.name : g.opp.name, g.date, 'Highlights') : watchLink(g.tv)) + '</div>';
+    el.innerHTML = sec('Live now', a.live.map(x => big(x, false)).join('')) + sec('Just finished', a.finals.map(x => big(x, true)).join(''))
+      + sec('Coming up', a.next.length ? '<div class="upl">' + a.next.map(agendaRow).join('') + '</div>' : '<div class="muted small">Nothing on the schedule in the next two weeks.</div>')
+      + '<h4 class="qv-h">Team snapshots</h4><div class="gdteams">' + LIVE_KEYS.map(k => { const s = stats.find(x => x.k === k); return '<button data-snap="' + k + '"><img src="' + esc(teamLogo(TEAMS[k])) + '" alt=""><span><b>' + esc(QV_SHORT[k]) + '</b><span class="small muted">' + esc(s?.pic?.offseason ? 'Offseason' : s?.gs?.live ? 'Live now' : s?.gs?.next ? 'Next ' + whenShort(s.gs.next.date, s.gs.next.tbd) : '—') + '</span></span></button>'; }).join('') + '</div><p class="dim small" style="margin-top:8px">A snapshot has the injury report, projected starters, standings and headlines for that team.</p>';
+    fillPreviewLines(el);
   };
-  MODAL.ctx.seg = draw;
-  draw(pick);
+  await draw();
 }
+/** One team's full Game day pane, opened as its own layer (swipe or ‹ goes back to the agenda). */
+function openTeamSnapshot(k) {
+  openModal('<div class="qv-head"><h2>' + esc(QV_SHORT[k]) + '</h2></div><div class="pl-body qv"><div id="qvBox">' + spinner('Loading…') + '</div></div>');
+  safe(qvPane(TEAMS[k]), null).then(html => { const b = $('#qvBox'); if (!b) return; b.innerHTML = html || errBox('Could not load this team right now.'); fillPreviewLines(b); });
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-snap]'); if (!b) return; e.preventDefault(); openTeamSnapshot(b.dataset.snap); });
 
 document.addEventListener('click', e => { const b = e.target.closest('[data-qv]'); if (!b) return; e.preventDefault(); setMenu?.(false); openQuickView(b.dataset.qv || undefined); });
 document.addEventListener('keydown', e => { if (e.key !== 'g' || e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '')) return; if (!$('#modalBack').classList.contains('open')) openQuickView(); });

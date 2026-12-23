@@ -152,3 +152,23 @@ function playedTxt(iso) {
   const d = new Date(iso), n = new Date(), day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(), diff = Math.round((day(n) - day(d)) / 864e5);
   return diff <= 0 ? (d.getHours() >= 17 ? 'Tonight' : 'Today') : diff === 1 ? (d.getHours() >= 17 ? 'Last night' : 'Yesterday') : d.toLocaleDateString('en-US', { weekday: 'long' });
 }
+
+/** Every team's games in one agenda: live, fresh finals (48h), then what's coming (next 14 days, plus each team's next game however far off). */
+function agenda(stats, { days = 14, max = 14 } = {}) {
+  const now = Date.now(), live = [], finals = [], next = [];
+  stats.forEach(({ t, gs, pic }) => {
+    if (!gs) return;
+    if (gs.live) live.push({ t, g: gs.live });
+    if (!gs.live && justFinished(gs.last, 48)) finals.push({ t, g: gs.last });
+    if (pic?.offseason) return;
+    const up = (gs.games || []).filter(g => g.state === 'pre' && g.stype !== 1 && g.ts > now - 3 * 3600e3 && (!gs.live || g.id !== gs.live.id));
+    up.slice(0, 3).forEach((g, i) => { if (i === 0 || g.ts < now + days * 864e5) next.push({ t, g, first: i === 0 }); });
+  });
+  finals.sort((a, b) => b.g.ts - a.g.ts); next.sort((a, b) => a.g.ts - b.g.ts);
+  const firsts = next.filter(x => x.first), rest = next.filter(x => !x.first).slice(0, Math.max(0, max - firsts.length));
+  return { live, finals, next: [...firsts, ...rest].sort((a, b) => a.g.ts - b.g.ts), off: stats.filter(s => s.pic?.offseason).map(s => s.t) };
+}
+/** One upcoming-game row: day, both logos, opponent, time, TV and the betting line. */
+function agendaRow({ t, g }) {
+  return '<a class="uprow" href="javascript:void(0)" data-game="' + gameRef(t, g) + '"><span class="ud"><b>' + esc(fmtDate(g.date, { weekday: 'short' })) + '</b>' + esc(fmtDate(g.date, { month: 'short', day: 'numeric' })) + '</span><img src="' + teamLogo(t) + '" alt=""><span class="uv">' + (g.home ? 'vs' : '@') + '</span><img src="' + esc(g.opp.logo) + '" alt="" onerror="this.style.visibility=\'hidden\'"><span class="un"><b>' + esc(t.nick) + '</b> ' + (g.home ? 'vs' : 'at') + ' ' + rkTag(g.oppRank) + esc(g.opp.name) + '<span class="small muted" title="' + esc(g.venue || '') + '"><span data-odds="' + gameRef(t, g) + '"></span></span></span><span class="ut">' + (g.tbd ? 'Time TBD' : esc(fmtTime(g.date))) + (g.tv ? '<span class="small muted">' + esc(g.tv) + '</span>' : '') + '</span></a>';
+}

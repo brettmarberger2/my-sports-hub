@@ -229,10 +229,10 @@ const API = {
     const map = a => { const teams = (a.categories || []).filter(c => c.type === 'team'); return { title: a.headline, desc: a.description, date: a.published, img: a.images?.[0]?.url, link: a.links?.web?.href || '#', team: t.key, type: a.type || '', teams: teams.length, tagged: teams.some(c => String(c.teamId) === String(t.espnId)) }; };
     const [j, league, gs] = await Promise.all([
       getJSON(`${ESPN.site(t)}/news?team=${t.espnId}&limit=40`, 300),
-      newsTheme(t).league ? safe(getJSON(`${ESPN.site(t)}/news?limit=50`, 300), null) : null,   // the title race also lives in stories not tagged to us
+      safe(getJSON(`${ESPN.site(t)}/news?limit=50`, 300), null),   // league stories tagged to us, and the title race, which lives in untagged stories too
       timeout(safe(API.gameStatus(t), null), 5000),
     ]);
-    return rankNews(t, [...(j.articles || []).map(map), ...(league?.articles || []).map(map)], gs).slice(0, limit);
+    return rankNews(t, [...(j.articles || []).map(map), ...(league?.articles || []).map(a => ({ ...map(a), src: 'league' }))], gs).slice(0, limit);
   },
 
   /* ---------- Player detail ---------- */

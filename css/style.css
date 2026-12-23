@@ -1047,3 +1047,13 @@ table.linescore th, table.linescore td { padding: 8px 10px; } table.linescore .t
 .recrow .rs { color: var(--gold); letter-spacing: -1px; font-size: .78rem; line-height: 1; margin-bottom: 2px; } .recrow .rn { display: flex; flex-direction: column; min-width: 0; flex: 1; } .recrow .rn b { font-size: 1rem; }
 .recrow .rg { display: flex; flex-direction: column; align-items: flex-end; text-align: right; } .recrow .rg b { font-family: var(--display); font-size: 1.4rem; line-height: 1; }
 @media (max-width: 960px) { .recrow { gap: 8px; padding: 8px 10px; } }
+
+/* v28 game day agenda, league news */
+.gdcard { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border: 1px solid var(--line); border-left: 5px solid var(--c1); border-radius: 12px; margin-bottom: 8px; color: var(--text); background: var(--card); }
+.gdcard:hover { text-decoration: none; } .gdcard img { width: 26px; height: 26px; object-fit: contain; } .gdcard.live { background: #fde4e1; } [data-theme="dark"] .gdcard.live { background: #3a1512; }
+.gdteams { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.gdteams button { display: flex; align-items: center; gap: 8px; text-align: left; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--text); font: inherit; cursor: pointer; }
+.gdteams button img { width: 26px; height: 26px; object-fit: contain; } .gdteams button span { display: flex; flex-direction: column; }
+.lgtag { color: var(--accent, var(--text)); }
+.nowline.next .nl-tag { background: var(--bg2); color: var(--text); border: 1px solid var(--line); }
+.gdcard { cursor: pointer; } .gdcard .tvlink { margin-left: auto; }

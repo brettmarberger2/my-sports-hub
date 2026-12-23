@@ -18,7 +18,7 @@ const NEWS_NOISE = /betting|best bets|\bbet\b|prop|parlay|fantasy|uniform|arriva
 /** Order a team's stories by how much they matter right now: about us, on this month's theme, fresh, and not filler. */
 function rankNews(t, list, gs, now = Date.now()) {
   const th = newsTheme(t), name = NEWS_NAME[t.key], seen = new Set(), lastTs = gs?.last?.ts || 0;
-  return list.filter(a => a.title && !seen.has(a.link + a.title) && seen.add(a.link + a.title)).map(a => {
+  return list.filter(a => a.title && !seen.has(a.link) && seen.add(a.link) && (a.src !== 'league' || a.tagged || th.league)).map(a => {
     const time = new Date(a.date).getTime(), days = Math.max(0, (now - time) / 864e5), noise = NEWS_NOISE.test(a.title) || (t.college && !th.off && /five-star|recruit|NFL draft|mock draft|big board|draft questions|2027 class/i.test(a.title));
     const named = name.test(a.title), theme = th.re.test(a.title), focused = a.tagged && a.teams <= 3;
     let s = (a.tagged ? 2 : 0) + (focused ? 3 : 0) + (named ? 4 : name.test(a.desc || '') ? 2 : 0) + (theme ? 4 : th.re.test(a.desc || '') ? 1.5 : 0) - Math.min(14, days * (th.off ? 0.8 : 1.3)) - (noise ? 8 : 0) - (/media/i.test(a.type) ? 1.5 : 0);
@@ -100,15 +100,16 @@ function homeNewsHtml(el, lists) {
 }
 
 async function viewNews({ q, mount, alive }) {
-  const pick0 = q.team && TEAMS[q.team] ? q.team : 'all';
+  const pick0 = q.team && (TEAMS[q.team] || q.team === 'league') ? q.team : 'all';
   mount.innerHTML = `<div class="hero slim" style="margin-bottom:18px"><div class="tri"><span></span><span></span><span></span></div><h1>News</h1><p class="lede" style="margin:0">What matters most for every team right now. Stories open on ESPN.</p></div>
-    <div class="seg nw-seg" id="nwSeg"><button data-k="all">All teams</button>${LIVE_KEYS.map(k => `<button data-k="${k}"><img src="${esc(teamLogo(TEAMS[k]))}" alt="" width="18" height="18" style="object-fit:contain">${esc(TEAMS[k].nick)}</button>`).join('')}</div>
+    <div class="seg nw-seg" id="nwSeg"><button data-k="all">All teams</button><button data-k="league">Around the leagues</button>${LIVE_KEYS.map(k => `<button data-k="${k}"><img src="${esc(teamLogo(TEAMS[k]))}" alt="" width="18" height="18" style="object-fit:contain">${esc(TEAMS[k].nick)}</button>`).join('')}</div>
     <div id="nwBody">${spinner('Loading headlines…')}</div>`;
   const lists = await Promise.all(LIVE_KEYS.map(k => timeout(safe(API.news(TEAMS[k], 40), []), 8000, []))); if (!alive()) return;
   const draw = k => {
     $$('#nwSeg button').forEach(b => b.classList.toggle('on', b.dataset.k === k));
     history.replaceState(history.state, '', k === 'all' ? '#/news' : `#/news?team=${k}`); NAV.cur = location.hash;
     const body = $('#nwBody');
+    if (k === 'league') { body.innerHTML = spinner('Loading league headlines…'); leagueHeadlines(5).then(l => { if ($('#nwBody') && $('#nwSeg .on')?.dataset.k === 'league') body.innerHTML = `<div class="card">${leagueNewsHtml(l, 25)}</div><p class="disc">ESPN's top stories in each league from the last two days, big moves first. Fantasy, betting and filler are left out.</p>`; }); return; }
     if (k !== 'all') { const t = TEAMS[k], list = lists[LIVE_KEYS.indexOf(k)]; body.innerHTML = list.length ? newsTabHtml(t, list) : errBox('No headlines right now.'); return; }
     body.innerHTML = `<div class="nw-grid">${LIVE_KEYS.map((key, i) => {
       const t = TEAMS[key], { top } = newsSplit(lists[i] || []); if (!top.length) return '';
@@ -118,4 +119,28 @@ async function viewNews({ q, mount, alive }) {
   };
   $('#nwSeg').addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) draw(b.dataset.k); });
   draw(pick0);
+}
+
+/* ---------- Around the leagues: the biggest stories in each league we follow ---------- */
+const LEAGUE_FEEDS = [['nfl', 'NFL', 'football', 'nfl'], ['nba', 'NBA', 'basketball', 'nba'], ['cbb', 'College hoops', 'basketball', 'mens-college-basketball'], ['cfb', 'College football', 'football', 'college-football'], ['mlb', 'MLB', 'baseball', 'mlb']];
+const BIG_NEWS = /trade[ds]?\b|fired|firing|hire[ds]?\b|hiring|sign(s|ed|ing)\b|agree|deal\b|contract|extension|suspen|season-ending|out for (the )?season|torn|ACL|surgery|retir|dies|died|death|arrest|lawsuit|sues|investigat|record|MVP|Heisman|commissioner|lockout|CBA|strike|playoff|bracket|clinch|eliminat|coach|portal|declar|NIL|ruling|Congress|act\b/i;
+const NEWS_FILLER = /fantasy|betting|\bbets?\b|odds|prop|parlay|power rankings|mock draft|uniform|mascot|quotes|stockings|wish list|ranking (the|every)|grades?\b|what we're hearing|buzz|watch:|highlights/i;
+/** ESPN lists each league's stories in editorial order; keep its fresh, real headlines and lift the big ones. */
+async function leagueHeadlines(perLeague = 3) {
+  const now = Date.now();
+  const res = await Promise.all(LEAGUE_FEEDS.map(async ([key, label, sport, league]) => {
+    const j = await safe(getJSON('https://site.api.espn.com/apis/site/v2/sports/' + sport + '/' + league + '/news?limit=40', 300), null);
+    return (j?.articles || []).map((a, i) => {
+      const age = (now - new Date(a.published)) / 36e5, teams = (a.categories || []).filter(c => c.type === 'team').length;
+      const ok = /^(HeadlineNews|Story)$/i.test(a.type || '') && age < 60 && !NEWS_FILLER.test(a.headline || '') && teams < 20;
+      const s = ok ? 10 - i * 0.35 - age * 0.12 + (BIG_NEWS.test(a.headline || '') ? 5 : 0) + (/HeadlineNews/i.test(a.type) ? 1.5 : 0) : -99;
+      return { key, label, title: a.headline, desc: a.description, date: a.published, img: a.images?.[0]?.url, link: a.links?.web?.href || '#', score: s };
+    }).filter(a => a.score > 0).sort((a, b) => b.score - a.score).slice(0, perLeague);
+  }));
+  const seen = new Set();
+  return res.flat().filter(a => !seen.has(a.link) && seen.add(a.link)).sort((a, b) => b.score - a.score);
+}
+function leagueNewsHtml(list, n = 8) {
+  if (!list?.length) return '<div class="muted small">League headlines are unavailable right now.</div>';
+  return list.slice(0, n).map(a => '<a class="news" href="' + esc(a.link) + '" target="_blank" rel="noopener">' + (a.img ? '<img src="' + esc(a.img) + '" alt="" loading="lazy">' : '') + '<div><div class="t">' + esc(a.title) + '</div><div class="small muted"><b class="lgtag">' + esc(a.label) + '</b> · ' + ago(a.date) + '</div></div></a>').join('');
 }
