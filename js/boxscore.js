@@ -48,7 +48,9 @@ async function espnSummary(lg, id) {
   const odds = pc ? { details: pc.details, ou: pc.overUnder, provider: pc.provider?.name } : null;
   const predict = pr ? { [String(pr.homeTeam?.id)]: parseFloat(pr.homeTeam?.gameProjection), [String(pr.awayTeam?.id)]: parseFloat(pr.awayTeam?.gameProjection) } : null;
   const last5 = {}; (s.lastFiveGames || []).forEach(t => { last5[String(t.team?.id)] = (t.events || []).map(e => ({ res: e.gameResult, score: e.score, opp: e.opponent?.abbreviation || '', at: e.atVs || '', id: e.id, date: e.gameDate })); });
-  return { lg, id, kind: 'espn', injuries, odds, predict, last5, now, recent, state: st.state || 'pre', detail: st.detail || st.shortDetail || '', date: comp.date, venue: s.gameInfo?.venue?.fullName || '', tv: s.broadcasts?.[0]?.media?.shortName || '', note: comp.notes?.[0]?.headline || '', teams, periods: Array.from({ length: nPer }, (_, i) => perLabel(i)), teamStats, players, leaders, scoring, link: `https://www.espn.com/${lg}/game/_/gameId/${id}` };
+  const ar = s.article, story = ar?.story ? { headline: ar.headline || '', desc: ar.description || '', link: ar.links?.web?.href || '', paras: String(ar.story).replace(/<\/?(p|br)[^>]*>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;|&rsquo;/g, '’').split(/\n\s*\n+/).map(x => x.replace(/\s+/g, ' ').trim().replace(/^[^—]{2,50}?\s--\s*(—\s*)?/, '')).filter(x => x.length > 30) } : null;
+  const video = (s.videos || []).find(v => v.links?.web?.href) || null, series = (s.header?.competitions?.[0]?.series || []).find(x => x.summary)?.summary || '';
+  return { lg, id, kind: 'espn', injuries, odds, predict, last5, now, recent, story, video: video ? { title: video.headline, link: video.links.web.href } : null, series, state: st.state || 'pre', detail: st.detail || st.shortDetail || '', date: comp.date, venue: s.gameInfo?.venue?.fullName || '', tv: s.broadcasts?.[0]?.media?.shortName || '', note: comp.notes?.[0]?.headline || '', teams, periods: Array.from({ length: nPer }, (_, i) => perLabel(i)), teamStats, players, leaders, scoring, link: `https://www.espn.com/${lg}/game/_/gameId/${id}` };
 }
 
 async function mlbSummary(pk) {
@@ -165,11 +167,12 @@ async function openGame(kind, lg, id, opts = {}) {
   const tab = opts.tab || ph.id;
   updateModal(`<div id="gameMark" data-g="${esc(id)}" hidden></div><div class="pl-head bx-head" style="--team:${T.primary}"><div class="bx-top"><div class="small" style="opacity:.85;letter-spacing:.1em;text-transform:uppercase">${esc(g.note || LEAGUES[lg].short)} · ${esc(fmtDate(g.date, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }))}</div>${status}</div>
       <div class="bx-teams">${side(away)}<div class="bx-at">${pre ? '@' : '–'}</div>${side(home)}</div>
-      <div class="small" style="opacity:.85">${esc([g.venue].filter(Boolean).join(' · '))}${g.decisions?.length ? ` · ${esc(g.decisions.join(' · '))}` : ''}</div>
+      <div class="small" style="opacity:.85">${esc([g.venue].filter(Boolean).join(' · '))}${g.decisions?.length ? ` · ${esc(g.decisions.join(' · '))}` : ''}${g.series ? ' · ' + esc(g.series) : ''}</div>
       ${g.tv || g.link || g.state === 'post' ? `<div class="bx-watch">${g.state === 'post' ? ytLink(away.name, home.name, g.date) : ''}${g.state === 'post' ? '' : watchLink(g.tv, g.state === 'in' ? 'Live on' : 'On')}${g.link ? `<a class="tvlink" href="${esc(g.link)}" target="_blank" rel="noopener">ESPN Gamecast ↗</a>` : ''}</div>` : ''}</div>
     <div class="pl-body">
       ${pre ? `<div id="pvBox">${spinner('Building the game preview…')}</div>` : `
         ${live ? `${nowHtml(g)}<p class="small dim" style="margin:6px 0 0">Updates automatically every 30 seconds.</p>` : ''}
+        ${live ? '' : gameStoryHtml(g)}
         <div style="margin-top:14px">${lineScoreHtml(g)}</div>
         ${scoringHtml(g, live)}
         ${lg === 'mlb' ? mlbSoFarHtml(g) : leadersHtml(g)}
@@ -205,6 +208,13 @@ async function lastGameCard(t, gs, alive) {
   }
   el().innerHTML = `<div class="row between" style="margin-bottom:8px"><h3 style="margin:0">${g.state === 'in' ? 'Live now' : 'Last game'}</h3><span class="muted small">${esc(fmtDate(g.date, { weekday: 'short', month: 'short', day: 'numeric' }))}</span></div>
     <a class="lastline" href="javascript:void(0)" data-game="${ref}">${resultChip(g) || `<b>${g.ourScore ?? 0}–${g.oppScore ?? 0}</b>`} <span>${g.home ? 'vs' : '@'} ${esc(g.opp.name)}</span>${s ? `<span class="dim small">${esc(s.detail)}</span>` : ''}</a>
-    ${s ? lineScoreHtml(s) : ''}${perf}
+    ${s && g.state !== 'in' ? gameStoryHtml(s, { short: true }) : ''}${s ? lineScoreHtml(s) : ''}${perf}
     <button class="btn small primary" style="margin-top:12px" data-game="${ref}">Full box score ›</button>`;
+}
+
+/** ESPN's written recap: headline, the first two paragraphs, the rest behind "Read more". */
+function gameStoryHtml(g, { short = false } = {}) {
+  const s = g?.story; if (!s || !s.paras.length) return '';
+  const first = s.paras.slice(0, short ? 1 : 2), rest = short ? [] : s.paras.slice(2, 9);
+  return '<div class="gstory"><div class="gs-k">Game story</div><b class="gs-h">' + esc(s.headline) + '</b>' + first.map(p => '<p>' + esc(p) + '</p>').join('') + (rest.length ? '<details><summary>Read more</summary>' + rest.map(p => '<p>' + esc(p) + '</p>').join('') + '</details>' : '') + '<div class="row" style="gap:8px;margin-top:8px">' + (s.link ? '<a class="tvlink" href="' + esc(s.link) + '" target="_blank" rel="noopener">Full recap on ESPN ↗</a>' : '') + (g.video ? '<a class="tvlink ythl" href="' + esc(g.video.link) + '" target="_blank" rel="noopener">▶ ESPN highlights ↗</a>' : '') + '</div></div>';
 }

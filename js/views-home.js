@@ -46,7 +46,7 @@ async function viewHome({ mount, alive }) {
         <p class="lede">Live games, odds, lineups, standings and news for IU basketball, the 76ers and the Eagles, plus offseason moves for the Phillies and IU football. Every season since ${yr.min} is in the history section.</p>
         <div class="herobtns">
           <a class="btn primary" style="--team:#0b1a30" href="javascript:void(0)" data-qv>⚡ Game day</a>
-          <a class="btn" href="javascript:void(0)" data-jump="gd">Scores &amp; next games</a>
+          <a class="btn" href="#/scores">📋 Scores</a>
           <a class="btn" href="javascript:void(0)" data-jump="st">Standings &amp; playoffs</a>
           <a class="btn" href="javascript:void(0)" data-jump="ld">League leaders</a>
           <a class="btn" href="#/news">📰 News</a>

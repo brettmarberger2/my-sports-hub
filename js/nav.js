@@ -55,6 +55,7 @@ function renderCrumbs(parts) {
   if (head === 'team' && TEAMS[parts[1]]) { c.push([`#/team/${parts[1]}`, TEAMS[parts[1]].nick]); if (parts[2] && parts[2] !== 'overview') c.push([null, TAB_NAMES(parts[1])[parts[2]] || parts[2]]); }
   else if (head === 'season' && TEAMS[parts[1]]) { c.push([`#/team/${parts[1]}`, TEAMS[parts[1]].nick], [`#/team/${parts[1]}/history`, 'History'], [null, seasonLabel(TEAMS[parts[1]], +parts[2])]); }
   else if (head === 'news') c.push([null, 'News']);
+  else if (head === 'scores') c.push([null, 'Scores']);
   else if (head === 'leagues') c.push([null, 'Leagues']);
   else if (head === 'league' && LEAGUES[parts[1]]) { c.push(['#/leagues', 'Leagues'], [`#/league/${parts[1]}`, LEAGUES[parts[1]].short]); if (parts[2] && parts[2] !== 'standings') c.push([null, (LEAGUE_TABS.find(x => x[0] === parts[2]) || [])[1] || parts[2]]); }
   else if (head === 'history') c.push([null, 'History']);

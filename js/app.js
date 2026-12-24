@@ -22,7 +22,7 @@ function renderNav(activeKey) {
   $('#mmenu').innerHTML = `<div class="mh">Teams</div><div class="mgrid">${LIVE_KEYS.map(k => `<a href="#/team/${k}" class="${isAct('team/' + k) ? 'active' : ''}"><img src="${teamLogo(TEAMS[k])}" alt="">${NAV_LABEL[k]}</a>`).join('')}</div><div class="mh">Explore</div><div class="mgrid"><a href="#/" class="${activeKey === '' ? 'active' : ''}">🏠 Home</a><a href="javascript:void(0)" data-qv class="hot">⚡ Game day</a><a href="#/news" class="${isAct('news') ? 'active' : ''}">📰 News</a><a href="#/leagues" class="${isAct('leagues') ? 'active' : ''}">📊 Leagues</a>${MORE_ITEMS.map(([p, l]) => `<a href="#/${p}" class="${isAct(p) ? 'active' : ''}">${l}</a>`).join('')}</div>`;
   $('#nav').innerHTML = `<a href="#/" class="${activeKey === '' ? 'active' : ''}">Home</a>
     <span class="sep"></span>${LIVE_KEYS.map(k => `<a href="#/team/${k}" class="${isAct('team/' + k) ? 'active' : ''}"><img src="${teamLogo(TEAMS[k])}" alt=""><span class="nl">${NAV_LABEL[k]}</span><span class="ns">${NAV_SHORT[k] || NAV_LABEL[k]}</span></a>`).join('')}
-    <span class="sep"></span><a href="#/news" class="${isAct('news') ? 'active' : ''}">News</a><a href="#/leagues" class="${isAct('leagues') ? 'active' : ''}">Leagues</a><button type="button" class="morebtn ${moreOn ? 'active' : ''}" id="moreBtn" aria-haspopup="true" aria-expanded="false">More ▾</button>`;
+    <span class="sep"></span><a href="#/scores" class="${isAct('scores') ? 'active' : ''}">Scores</a><a href="#/news" class="${isAct('news') ? 'active' : ''}">News</a><a href="#/leagues" class="${isAct('leagues') ? 'active' : ''}">Leagues</a><button type="button" class="morebtn ${moreOn ? 'active' : ''}" id="moreBtn" aria-haspopup="true" aria-expanded="false">More ▾</button>`;
   $('#moreMenu').innerHTML = MORE_ITEMS.map(([p, l]) => `<a href="#/${p}" class="${isAct(p) ? 'active' : ''}">${l}</a>`).join('');
 }
 /* "More" menu is a fixed-position popover so the scrolling nav bar can't clip it. */
@@ -85,6 +85,7 @@ async function route() {
     else if (head === 'history') fn = viewHistoryHub;
     else if (head === 'playoffs') fn = viewPlayoffs;
     else if (head === 'news') fn = viewNews;
+    else if (head === 'scores') fn = viewScores;
     else if (head === 'leagues') fn = viewLeagues;
     else if (head === 'league' && LEAGUES[parts[1]]) fn = viewLeague;
     else if (head === 'year') fn = viewYear;
@@ -93,7 +94,7 @@ async function route() {
     else if (head === 'shop') fn = viewShop;
     else if (head === 'about') fn = viewAbout;
     else { view.innerHTML = `<div class="card center"><h2>Page not found</h2><a class="btn" href="#/">Back home</a></div>`; return; }
-    document.title = ({ '': 'My Sports Hub', team: `${TEAMS[parts[1]]?.nick || ''} · My Sports Hub`, history: 'History · My Sports Hub', playoffs: 'MLB Playoffs · My Sports Hub', news: 'News · My Sports Hub', leagues: 'Leagues · My Sports Hub', league: `${LEAGUES[parts[1]]?.short || ''} Standings · My Sports Hub`, year: 'Year Explorer · My Sports Hub', season: 'Season · My Sports Hub', stadiums: 'Stadiums · My Sports Hub', shop: 'Shop · My Sports Hub' })[head] || 'My Sports Hub';
+    document.title = ({ '': 'My Sports Hub', team: `${TEAMS[parts[1]]?.nick || ''} · My Sports Hub`, history: 'History · My Sports Hub', playoffs: 'MLB Playoffs · My Sports Hub', scores: 'Scores · My Sports Hub', news: 'News · My Sports Hub', leagues: 'Leagues · My Sports Hub', league: `${LEAGUES[parts[1]]?.short || ''} Standings · My Sports Hub`, year: 'Year Explorer · My Sports Hub', season: 'Season · My Sports Hub', stadiums: 'Stadiums · My Sports Hub', shop: 'Shop · My Sports Hub' })[head] || 'My Sports Hub';
     await fn({ parts, q, mount: view, token: my, alive: () => my === App.token });
     NAV.after(restoreY, () => my === App.token);
   } catch (e) {

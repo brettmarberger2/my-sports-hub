@@ -1057,3 +1057,14 @@ table.linescore th, table.linescore td { padding: 8px 10px; } table.linescore .t
 .lgtag { color: var(--accent, var(--text)); }
 .nowline.next .nl-tag { background: var(--bg2); color: var(--text); border: 1px solid var(--line); }
 .gdcard { cursor: pointer; } .gdcard .tvlink { margin-left: auto; }
+
+/* v29 scores, game story, season */
+.screw { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-left: 4px solid var(--c1); border-radius: 12px; margin-bottom: 6px; background: var(--card); cursor: pointer; }
+.screw:hover { border-color: var(--dim); } .screw img { width: 28px; height: 28px; object-fit: contain; }
+.screw .sn { display: flex; flex-direction: column; flex: 1; min-width: 0; } .screw .ss { display: flex; flex-direction: column; align-items: flex-end; text-align: right; } .screw .ss b { font-size: 1.05rem; }
+.screw .tvlink { padding: 4px 8px; }
+.scday { margin-bottom: 8px; }
+.gstory { border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; margin-top: 14px; background: var(--bg2); }
+.gstory .gs-k { font-size: .7rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); } .gstory .gs-h { display: block; font-size: 1.08rem; margin: 4px 0 6px; line-height: 1.3; }
+.gstory p { margin: 0 0 8px; line-height: 1.5; } .gstory summary { cursor: pointer; font-weight: 700; color: var(--accent, var(--text)); margin-bottom: 6px; }
+.ytmini { padding: 4px 9px !important; font-size: .8rem; }
